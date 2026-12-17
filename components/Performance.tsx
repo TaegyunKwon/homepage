@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { harmony } from './fugue';
+import { createLight } from './light';
 import { SiteHeader } from './Header';
 import header from '../styles/Header.module.css';
 import { usePlayer } from './usePlayer';
@@ -11,14 +12,20 @@ import styles from '../styles/Home.module.css';
 export default function Performance({ names }: { names: string[] }) {
   const surface = useRef<HTMLCanvasElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const [spectrum] = useState(createLight);
   const strikes = useRef(new Map<number, Strike>());
   const [chapter, setChapter] = useState(0);
   const measure = useRef(0);
   const reset = useCallback(() => strikes.current.clear(), []);
-  const onNote = useCallback((note: number, part: number, seconds: number) => {
-    const start = performance.now();
-    strikes.current.set(note, { part, start, until: start + seconds * 1000 });
-  }, []);
+  const onNote = useCallback(
+    (note: number, part: number, seconds: number, level: number) => {
+      const start = performance.now();
+      // Deposit every onset, even if two voices strike the same note in one frame.
+      spectrum.expose(note, level, seconds, start);
+      strikes.current.set(note, { part, start, until: start + seconds * 1000 });
+    },
+    [spectrum],
+  );
   const player = usePlayer('ready', onNote, reset);
   const { piano, sound, start, stop, step } = player;
   useEffect(() => {
@@ -29,6 +36,7 @@ export default function Performance({ names }: { names: string[] }) {
       surface.current!,
       canvas.current!,
       measure,
+      spectrum,
       strikes.current,
       start,
       () => piano.current?.spectrum(),
@@ -87,7 +95,7 @@ export default function Performance({ names }: { names: string[] }) {
       window.removeEventListener('touchend', unlock);
       window.removeEventListener('touchmove', gesture);
     };
-  }, [start, stop, piano, sound]);
+  }, [start, stop, piano, sound, spectrum]);
 
   const next = (chapter + 1) % names.length;
   return (

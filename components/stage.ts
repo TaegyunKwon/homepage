@@ -1,6 +1,6 @@
 import { harmony } from './fugue';
 import { opening, returns, staffSlot } from './staff';
-import { createLight, frequency, wavelength } from './light';
+import { type createLight, frequency, wavelength } from './light';
 import { createRibbons } from './ribbons';
 import { anchor, circle, createTriangle } from './triangle';
 import { gesture } from './gesture';
@@ -27,6 +27,7 @@ export function createStage(
   surface: HTMLCanvasElement,
   canvas: HTMLCanvasElement,
   measure: { current: number },
+  spectrum: ReturnType<typeof createLight>,
   strikes: Map<number, Strike>,
   pluck: (slot: number) => void,
   readSpectrum: () => Float32Array | undefined,
@@ -41,7 +42,6 @@ export function createStage(
   const nodes = Array.from({ length: 9 }, () => ({ x: 0, y: 0, glow: 0 }));
   const line = Array.from({ length: samples }, () => ({ x: 0, y: 0, u: 0, v: 0 }));
   const pulls = Array.from({ length: 3 }, () => ({ x: 0, y: 0, at: 0, pressure: 0 }));
-  const spectrum = createLight();
   let ribbons = createRibbons(surface, samples);
   let chord = harmony(measure.current),
     step = measure.current;
@@ -88,7 +88,10 @@ export function createStage(
   function draw(time: number) {
     raf = requestAnimationFrame(draw);
     const still = reduce.matches;
-    if (still && !dirty && step === measure.current && !hadStrikes && !strikes.size) return;
+    if (still && !dirty && step === measure.current && !hadStrikes && !strikes.size) {
+      // Only refresh the slowly fading light when the geometry is still.
+      if (!spectrum.lit() || time - previous < 125) return;
+    }
     const dt = previous < 0 ? 0 : Math.max(0, Math.min((time - previous) / 1000, 0.05));
     previous = time;
     dirty = false;
@@ -135,7 +138,7 @@ export function createStage(
       phases[k] = phase + 0.28 * sin(phase + (k * tau) / 3);
       powers[k] = 0.6 + 0.1 * resonance[k] + Math.log1p(34000 * (audio?.[pc] ?? 0)) * 0.19;
     }
-    spectrum.update(notes, powers, triangle.levels, dt, still);
+    spectrum.update(notes, powers, triangle.levels, dt, still, time);
     ctx.clearRect(-center, -h / 2, span, h);
     drawSubject(phase, still ? undefined : playhead);
     ribbons.begin(w, h, s);

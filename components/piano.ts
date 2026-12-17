@@ -11,7 +11,7 @@ export function preparePiano() {
 }
 
 export function createPiano(
-  onNote: (key: number, part: number, seconds: number) => void,
+  onNote: (key: number, part: number, seconds: number, level: number) => void,
   onStep: (step: number) => void,
   reset?: () => void,
   prepared = preparePiano(),
@@ -131,7 +131,7 @@ export function createPiano(
     voice.start(when);
     voice.stop(when + seconds + 1.35);
     if (part === 3 && when < boundary.time) releaseDissonances(boundary.after, boundary.time);
-    at(when, () => onNote(key, part, seconds));
+    at(when, () => onNote(key, part, seconds, level));
   }
 
   function releaseDissonances(index: number, when: number) {
