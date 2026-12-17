@@ -94,3 +94,14 @@ for i, bar in enumerate(bars):
     rows.append(json.dumps({"chords":harmony[8*i:8*i+8],"notes":bar},separators=(',',':')))
 output = Path(__file__).resolve().parents[1]/"data"/"fugue.json"
 output.write_text("[\n"+",\n".join(rows)+"\n]\n")
+
+# Preserve the source's tempo shape independently of the relaxed playback tempo.
+tempo = []
+ticks = 0
+for event in source.tracks[0]:
+    ticks += event.time
+    if event.type == "set_tempo":
+        assert ticks % grid == 0
+        tempo.append([ticks // grid, round(mido.tempo2bpm(event.tempo))])
+assert tempo[0] == [0, 200]
+output.with_name("tempo.json").write_text(json.dumps(tempo) + "\n")

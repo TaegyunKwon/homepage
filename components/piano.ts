@@ -1,15 +1,22 @@
+import { stretch, shaping } from './phrasing';
 import { createRoom } from './room';
 import { attacks, eighth, harmony, length, score } from './fugue';
 const roots = [...Array.from({ length: 10 }, (_, i) => 36 + i * 6), 45];
+
+export function preparePiano() {
+  const ctx = new AudioContext();
+  const main = ctx.createGain();
+  const room = createRoom(ctx, main);
+  return { ctx, main, room };
+}
 
 export function createPiano(
   onNote: (key: number, part: number, seconds: number) => void,
   onStep: (step: number) => void,
   reset?: () => void,
+  prepared = preparePiano(),
 ) {
-  const ctx = new AudioContext();
-  const main = ctx.createGain();
-  const room = createRoom(ctx, main);
+  const { ctx, main, room } = prepared;
   const felt = ctx.createBiquadFilter();
   felt.type = 'highshelf';
   felt.frequency.value = 1500;
@@ -65,8 +72,10 @@ export function createPiano(
     previousTime = 0;
   // The scheduler can be one eighth ahead of the note actually heard.
   let boundary = { before: 0, after: 0, time: 0 };
+  let period = eighth;
   let active = false,
     disposed = false,
+    expressive = false,
     followsScroll = true;
   let pendingSlot: number | undefined;
   const plucks = new Map<GainNode, number>();
@@ -175,10 +184,12 @@ export function createPiano(
     speed *= Math.exp(-dt / 0.32);
     const target = Math.tanh(speed / 1.15);
     lift += (target - lift) * (1 - Math.exp(-dt / (target > lift ? 0.32 : 0.88)));
-    const interval = eighth / (1 + 0.2 * lift);
+
     next = Math.max(next, ctx.currentTime + 0.006);
     while (next < ctx.currentTime + 0.085) {
       const current = step;
+      const interval = (eighth * (expressive ? stretch[current] : 1)) / (1 + 0.2 * lift);
+      period = interval;
       boundary = { before: boundary.after, after: current, time: next };
       holds.forEach((end, gain) => {
         if (end !== current) return;
@@ -188,7 +199,8 @@ export function createPiano(
       releaseDissonances(current, next);
       at(next, () => onStep(current));
       for (const n of attacks[current]) {
-        play(n.pitch, next, n.level, n.duration * interval, n.part, n.step + n.duration);
+        const gain = expressive ? shaping(current, n.part) : 1;
+        play(n.pitch, next, n.level * gain, n.duration * interval, n.part, n.step + n.duration);
       }
       next += interval;
       if (++step === length) {
@@ -231,7 +243,18 @@ export function createPiano(
         bus.gain.setTargetAtTime(part === null || part === i || i === 3 ? 1 : 0.16, ctx.currentTime, 0.03),
       );
     },
+    // Continuous eighth-note phase for the visual pickup, including lookahead.
+    position() {
+      if (!active) return undefined;
+      const relative = (ctx.currentTime - boundary.time) / period;
+      if (relative < 0 && boundary.after === boundary.before) return boundary.after;
+      if (relative < 0 && boundary.after === 0) return length;
+      return boundary.after + Math.min(1, relative);
+    },
     spectrum,
+    phrase(enabled: boolean) {
+      expressive = enabled;
+    },
     manual: pluck,
     reverb: room.set,
     volume(level: number) {

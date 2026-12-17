@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { defaultReverb } from './room';
-import { createPiano } from './piano';
+import { createPiano, preparePiano } from './piano';
 type Sound = 'ready' | 'loading' | 'blocked' | 'playing' | 'off' | 'error';
 
 export function usePlayer(
@@ -12,7 +12,9 @@ export function usePlayer(
   const [follow, setFollow] = useState(true);
   const [focus, setFocus] = useState<number | null>(null);
   const focusedPart = useRef<number | null>(null);
+  const phrasing = useRef(false);
   const mode = useRef(true);
+  const prepared = useRef<ReturnType<typeof preparePiano>>();
   const piano = useRef<ReturnType<typeof createPiano>>();
   const progress = useRef(0);
   const sound = useRef<Sound>(initial);
@@ -25,6 +27,8 @@ export function usePlayer(
   }, []);
 
   const stop = useCallback(() => {
+    if (prepared.current) void prepared.current.ctx.close();
+    prepared.current = undefined;
     piano.current?.close();
     piano.current = undefined;
     reset?.();
@@ -41,8 +45,10 @@ export function usePlayer(
       }
       change('loading');
       try {
-        const instrument = createPiano(onNote, setStep, reset);
+        const instrument = createPiano(onNote, setStep, reset, prepared.current);
+        prepared.current = undefined;
         instrument.reverb(reverb.current);
+        instrument.phrase(phrasing.current);
         instrument.follow(mode.current);
         instrument.focus(focusedPart.current);
         piano.current = instrument;
@@ -70,6 +76,23 @@ export function usePlayer(
     [change, stop, onNote, reset],
   );
 
+  useEffect(() => {
+    // Opening the device on pointerdown can block the very first drag.
+    // Prepare the silent room before mounting the scene. Fetch and play
+    // samples only after the visitor's own gesture.
+    if (initial !== 'ready' || !window.AudioContext) return;
+    try {
+      const setup = preparePiano();
+      prepared.current = setup;
+      if (setup.ctx.state === 'running') void setup.ctx.suspend().catch(() => {});
+    } catch {
+      // Some browsers require even context creation to be gesture-bound.
+    }
+    return () => {
+      if (prepared.current) void prepared.current.ctx.close();
+      prepared.current = undefined;
+    };
+  }, [initial]);
   useEffect(() => {
     let previous = window.scrollY;
     function scroll() {
@@ -109,6 +132,7 @@ export function usePlayer(
     step,
     follow,
     toggleFollow,
+    phrasing,
     listen,
     piano,
     progress,

@@ -92,3 +92,5 @@
   .main .chapter { --offset: 0px !important; }
 }
 @media (prefers-reduced-motion: no-preference) { html:has(.main) { scroll-behavior: smooth; } }
+.canvas[aria-hidden] { pointer-events:none; }
+.canvas[role=button] { background:none; }

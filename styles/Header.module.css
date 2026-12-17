@@ -80,3 +80,4 @@
 @media(max-width:360px){.voices button {padding-inline:2px;}.diagram {gap:10px;}.header .popover {padding:16px;}}
 .popover label.row + label.row {margin-top:12px;}
 .diagram small { display:block; margin-top:6px; }
+.options {display:flex;gap:6px;align-items:center;justify-content:space-between;}.options label {gap:6px;}

@@ -1,11 +1,12 @@
+import { pointOnCircle } from './triangle';
 import { colors, entries, harmony, parts, sounding } from './fugue';
 import { wavelength } from './light';
 import type { usePlayer } from './usePlayer';
 import styles from '../styles/Header.module.css';
 
 function point(i: number, r: number) {
-  const a = (i * Math.PI) / 6;
-  return [60 + r * Math.sin(a), 60 - r * Math.cos(a)].map((x) => Number(x.toFixed(3)));
+  const { x, y } = pointOnCircle(i, r);
+  return [60 + x, 60 + y].map((x) => Number(x.toFixed(3)));
 }
 
 export default function FuguePanel({
@@ -107,10 +108,26 @@ export default function FuguePanel({
         <button onClick={() => listen(1)}>↺ Start</button>
       </div>
       <p className={styles.note}>{entry.text}</p>
-      <label className={styles.follow}>
-        <input type="checkbox" checked={follow} onChange={(e) => toggleFollow(e.target.checked)} />
-        Follow scroll tempo
-      </label>
+      <div className={styles.options}>
+        <label className={styles.follow}>
+          <input type="checkbox" checked={follow} onChange={(e) => toggleFollow(e.target.checked)} />
+          Follow scroll tempo
+        </label>
+        <label
+          className={styles.follow}
+          title="Shape subject entries, balance overlapping voices and ease into the final chord"
+        >
+          <input
+            type="checkbox"
+            defaultChecked={player.phrasing.current}
+            onChange={(e) => {
+              player.phrasing.current = e.target.checked;
+              piano.current?.phrase(e.target.checked);
+            }}
+          />
+          Phrasing
+        </label>
+      </div>
       <label className={styles.row}>
         Volume
         <input

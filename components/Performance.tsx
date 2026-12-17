@@ -9,6 +9,7 @@ import { createStage, type Strike } from './stage';
 import styles from '../styles/Home.module.css';
 
 export default function Performance({ names }: { names: string[] }) {
+  const surface = useRef<HTMLCanvasElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const strikes = useRef(new Map<number, Strike>());
   const [chapter, setChapter] = useState(0);
@@ -24,8 +25,15 @@ export default function Performance({ names }: { names: string[] }) {
     measure.current = step;
   }, [step]);
   useEffect(() => {
-    const dispose = createStage(canvas.current!, progress, measure, strikes.current, start, () =>
-      piano.current?.spectrum(),
+    const dispose = createStage(
+      surface.current!,
+      canvas.current!,
+      progress,
+      measure,
+      strikes.current,
+      start,
+      () => piano.current?.spectrum(),
+      () => piano.current?.position(),
     );
     const sections = Array.from(document.querySelectorAll<HTMLElement>('.' + styles.chapter));
     function update() {
@@ -87,6 +95,7 @@ export default function Performance({ names }: { names: string[] }) {
   const next = (chapter + 1) % names.length;
   return (
     <>
+      <canvas className={styles.canvas} ref={surface} aria-hidden="true" />
       <canvas
         ref={canvas}
         className={styles.canvas}
