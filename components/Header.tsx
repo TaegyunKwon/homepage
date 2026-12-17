@@ -8,6 +8,7 @@ const pages = [['/', 'Home'], ['/about', 'About'], ['/publications', 'Publicatio
 
 export default function Header() {
   const pathname = usePathname();
+  if (pathname === "/") return null;
   return (
     <header className={styles.header}>
       <Link href="/" className={styles.logo}>tk<span>.</span></Link>

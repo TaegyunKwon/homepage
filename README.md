@@ -46,3 +46,11 @@ npm run build
 ```
 
 The website build checks that `cv/publications.tex` matches the shared data. Commit the rebuilt `public/pdf/TGK_Resume.pdf` with any CV changes.
+
+## Interactive homepage
+
+The home route pairs five portfolio sections with a scrolling piano. The other routes keep the standard site header. Edit the text in `app/page.tsx`, the score and scheduler in `components/piano.ts`, and the 3D poses in `components/stage.ts`. The current score spans four transitions of eight steps each. Keep the section count, number of poses and score length in sync.
+
+Use a wheel, touch scroll, or **Scroll to play** to start. If the browser blocks playback, press **Tap to play**. Scrolling back through the same positions should retrace the melody while the accompaniment keeps time. Check the onscreen keyboard, volume, mute and navigation away from the page. Browsers without WebGL 2 show a still render from the opening scene.
+
+The piano samples come from Alexander Holm’s Salamander Grand Piano V3. See [credits and modifications](public/piano/credits.txt).

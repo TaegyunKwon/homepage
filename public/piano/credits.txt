@@ -1,0 +1,7 @@
+Salamander Grand Piano V3 by Alexander Holm
+https://archive.org/details/SalamanderGrandPianoV3
+Creative Commons Attribution 3.0
+https://creativecommons.org/licenses/by/3.0/
+
+Source files from @audio-samples/piano-mp3-velocity6 1.0.5.
+Selected samples trimmed, peak normalized, faded out and re-encoded for the web.
