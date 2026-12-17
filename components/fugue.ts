@@ -1,6 +1,6 @@
 import bars from '../data/fugue.json';
 
-export const eighth = 60 / (92 * 4);
+export const eighth = 60 / (64 * 4);
 export const length = bars.length * 8;
 export const names = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B'];
 export const colors = ['#72fabb', '#8dbdff', '#ffbb80'];
@@ -100,19 +100,6 @@ export const entries = [
   },
 ];
 
-// Five page stops, with intermediate entries for shorter scroll gestures.
-const paths = [
-  [1, 5, 11, 21],
-  [21, 25, 33, 43, 47],
-  [47, 51, 58, 62],
-  [62, 70, 79, 86, 96],
-];
-export function scoreIndex(position: number) {
-  const page = Math.min(3, Math.floor(position));
-  const path = paths[page];
-  return (path[Math.round((position - page) * (path.length - 1))] - 1) * 8;
-}
-
 export function harmony(step: number) {
   const symbol = bars[Math.floor(step / 8)].chords[step % 8];
   const minor = symbol.endsWith('m');
@@ -123,7 +110,10 @@ export function harmony(step: number) {
     'F#': ['F♯', 'A♯', 'C♯'],
     Bbm: ['B♭', 'D♭', 'F'],
   };
+  // A three-octave window keeps gestures in the piano's middle register.
+  const notes = pcs.map((pc) => 45 + ((pc + 3) % 12)).sort((a, b) => a - b);
   return {
+    notes: [0, 12, 24].flatMap((octave) => notes.map((n) => n + octave)),
     symbol: symbol.replace('#', '♯').replace('b', '♭'),
     pcs,
     minor,
@@ -136,7 +126,7 @@ export const score = bars.flatMap(({ notes }, i) =>
     const entry = subjects.find(([b]) => i >= b - 1 && i < b + 3);
     // In bar 47 the middle voice hands the subject to the upper voice.
     const lead = i === 46 && offset < 4 ? part === 1 : entry?.[1] === part;
-    const level = (velocity / 100) * (0.39 + (lead ? 0.105 : 0) + (offset === 0 ? 0.026 : 0));
+    const level = (velocity / 100) * (0.32 + (lead ? 0.082 : 0) + (part === 2 ? 0.045 : 0));
     return { step: i * 8 + offset, part, pitch, duration, level };
   }),
 );

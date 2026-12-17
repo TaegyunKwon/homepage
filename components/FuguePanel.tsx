@@ -107,7 +107,7 @@ export default function FuguePanel({
       <p className={styles.note}>{entry.text}</p>
       <label className={styles.follow}>
         <input type="checkbox" checked={follow} onChange={(e) => toggleFollow(e.target.checked)} />
-        Follow scroll
+        Follow scroll tempo
       </label>
       <label className={styles.row}>
         Volume

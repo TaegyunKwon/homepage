@@ -1,237 +1,288 @@
-import { colors } from './fugue';
-import * as T from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { isBlack } from './piano';
+import { colors, harmony } from './fugue';
 
-const V = T.Vector3;
 const tau = 2 * Math.PI;
-const path = new T.CatmullRomCurve3([
-  new V(11, 3.4, -6),
-  new V(6.5, 3.15, -5),
-  new V(2.1, 2.1, -3.4),
-  new V(1.05, 0.85, -2.5),
-  new V(2.3, -0.97, -1.8),
-  new V(5.9, -0.9, -0.4),
-  new V(6.56, 0.8, 0.3),
-  new V(4.6, 1.2, 1.7),
-  new V(1.7, -0.7, 3.1),
-  new V(-1.6, -2.92, 4.8),
-  new V(-9.8, -4.55, 6),
-]);
-const whiteCount = 91;
-const points = Array.from({ length: whiteCount * 2 }, (_, i) => {
-  const t = i / (whiteCount * 2);
-  const u = (Math.exp(t * 1.65) - 1) / (Math.exp(1.65) - 1);
-  const a = tau * (t * 1.38 + 0.18);
-  const b = tau * (t * 2.1 + 0.34);
-  return [
-    path.getPointAt(u),
-    new V(3.8 + 2.55 * Math.cos(b), 3.28 - 6.56 * t, 3.25 * Math.sin(b)),
-    new V(0.22 + 7.2 * t, Math.cos(tau * t) * 0.56 + t * 1.7 - 0.55, 2 * t),
-    new V(3.8 + (1.2 + 2.4 * t) * Math.cos(a), (1.05 + 2.15 * t) * Math.sin(a), 3 * t),
-    new V(3.65 + 3.15 * Math.sin(tau * t), 1.8 * Math.sin(2 * tau * t), 2.6 * Math.cos(tau * t)),
-  ];
-});
+const samples = 216;
+// Index by pitch, low to high. Walking the circle traces 6 4 2 0 1 3 5 7 8,
+// so a full rotation never jumps from the top octave to the bottom.
+const positions = [3, 4, 2, 5, 1, 6, 0, 7, 8];
+const sin = Math.sin,
+  cos = Math.cos;
+const tones = ['#7fffd0', '#94c9ff', '#ffc597'];
+export type Strike = { start: number; until: number; part: number };
 
+// Each strand carries one pitch class. Its three nodes are an octave apart.
 export function createStage(
   canvas: HTMLCanvasElement,
   progress: { current: number },
-  strikes: Map<number, { until: number; part: number }>,
+  measure: { current: number },
+  strikes: Map<number, Strike>,
+  pluck: (slot: number) => void,
 ) {
-  const gl = canvas.getContext('webgl2', { antialias: true, alpha: true });
-  if (!gl) return () => {};
-  const renderer = new T.WebGLRenderer({ canvas, context: gl, alpha: true, antialias: true });
-  const scene = new T.Scene();
-  const camera = new T.OrthographicCamera(-8, 8, 5, -5, 0.1, 80);
-  camera.position.z = 30;
-  scene.fog = new T.FogExp2(0x080a0b, 0.015);
-  const group = new T.Group();
-  scene.add(group);
-  const light = new T.DirectionalLight(0xfffaf2, 3.5);
-  light.position.set(-3, 6, 5);
-  const edge = new T.DirectionalLight(0xb3e7ff, 1.52);
-  edge.position.set(4, 1, -3);
-  scene.add(light, edge, new T.HemisphereLight(0xcddfff, 0x514847, 1.05));
-
-  const geo = new RoundedBoxGeometry(1, 1, 1, 2, 0.062);
-  // Shade the undercut and the back of the key, where the black keys cast a shadow.
-  const shades = [];
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const shade = (0.77 + 0.44 * pos.getZ(i)) * (0.7 + 0.6 * pos.getY(i));
-    shades.push(shade, shade, shade);
-  }
-  geo.setAttribute('color', new T.Float32BufferAttribute(shades, 3));
-  const material = new T.MeshPhongMaterial({ vertexColors: true, shininess: 64, specular: 0x42484b });
-  const keys = new T.InstancedMesh(geo, material, whiteCount * 2);
-  keys.frustumCulled = false;
-  group.add(keys);
-  const dummy = new T.Object3D();
-  const ivory = new T.Color(0xfffef5),
-    ebony = new T.Color(0x101014);
-  const voices = [...colors, '#ffffff'].map((c) => new T.Color(c));
-  const mint = new T.Color(0x34ff9e),
-    color = new T.Color();
-  const frame = new T.Matrix4(),
-    x = new V(),
-    y = new V(),
-    z = new V();
-  const centers = points.map(() => new V());
-  const view = new V(0, 0, 1),
-    horizontal = new V(1, 0, 0);
-  // Five fine lines trace the melody behind the instrument.
-  const staff = new T.Group();
-  const ink = new T.LineBasicMaterial({ color: 0x9efad2, transparent: true, opacity: 0.29, fog: false });
-  const sheet = new T.MeshBasicMaterial({ color: 0x8dfac7, transparent: true, opacity: 0.67, fog: false });
-  const head = new T.SphereGeometry(1, 16, 8);
-  const stem = new T.BoxGeometry(0.014, 0.54, 0.014);
-  const lines: T.BufferGeometry[] = [];
-  const staffHeight = (x: number) => 0.16 * x + 1.24 * Math.cos(x * 0.71 + 0.3);
-  for (let line = -2; line <= 2; line++) {
-    const curve = Array.from({ length: 355 }, (_, i) => {
-      const x = -2.6 + i * 0.066;
-      return new V(x, staffHeight(x) + 0.175 * line, -9);
-    });
-    const geometry = new T.BufferGeometry().setFromPoints(curve);
-    lines.push(geometry);
-    staff.add(new T.Line(geometry, ink));
-  }
-  [0, 2, 4, 3, 1, -1, 1, 3, 2, 0, -2, -3, 0, 1, 4, 3, 2].forEach((pitch, i) => {
-    const x = -2.1 + i * 0.89;
-    const y = staffHeight(x) + pitch * 0.0875;
-    const note = new T.Mesh(head, sheet);
-    note.position.set(x, y, -9);
-    note.scale.set(0.119, 0.082, 0.035);
-    note.rotation.z = 0.35;
-    const bar = new T.Mesh(stem, sheet);
-    const dir = pitch > 1 ? -1 : 1;
-    bar.position.set(x + 0.107 * dir, y + 0.3 * dir, -9);
-    staff.add(note, bar);
-  });
-  group.add(staff);
-  const dust = new T.BufferGeometry();
-  const coords = [];
-  for (let i = 0; i < 620; i++) {
-    coords.push(Math.sin(i * 543.4) * 7.6 + 4, Math.cos(i * 76.32) * 5.6, Math.sin(i * 7) * 6);
-  }
-  dust.setAttribute('position', new T.Float32BufferAttribute(coords, 3));
-  const sparkle = new T.PointsMaterial({
-    color: 0xb8f3e1,
-    size: 1.45,
-    transparent: true,
-    opacity: 0.38,
-    sizeAttenuation: false,
-  });
-  group.add(new T.Points(dust, sparkle));
-  const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  const portrait = matchMedia('(max-width: 720px) and (orientation: portrait), (max-aspect-ratio: 4/5)');
-  let last = -1;
-  let hadStrikes = false;
+  const ctx = canvas.getContext('2d')!;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  let width = 0,
+    height = 0,
+    scale = 0,
+    last = -1,
+    previous = -1,
+    raf = 0,
+    dirty = true,
+    hadStrikes = false;
+  let hover = -1;
+  const nodes = Array.from({ length: 9 }, () => ({ x: 0, y: 0 }));
+  const fingers = new Map<number, { slot: number; when: number; x: number; y: number; pending: boolean }>();
+  const dust = Array.from({ length: 540 }, (_, i) => ({
+    angle: i * 2.399963,
+    r: 0.25 + 0.97 * Math.sqrt(((i * 71) % 541) / 541),
+    size: 0.32 + 0.8 * (0.5 + 0.5 * sin(i * 7)),
+  }));
+  const line = Array.from({ length: samples }, () => ({ x: 0, y: 0, u: 0, v: 0 }));
   function resize() {
-    const w = canvas.clientWidth,
-      h = canvas.clientHeight;
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.65));
-    renderer.setSize(w, h, false);
-    const height = (16 * h) / w;
-    camera.top = height / 2;
-    camera.bottom = -height / 2;
-    camera.updateProjectionMatrix();
-    if (portrait.matches) {
-      group.scale.setScalar(Math.min(1.4, height / 19));
-      group.position.set(-2.4, -height * 0.15, 0);
-    } else {
-      group.scale.set(1, Math.min(1.25, height / 9.7), 1);
-      group.position.set(0, 0, 0);
-    }
-    last = -1;
+    width = canvas.clientWidth;
+    height = canvas.clientHeight;
+    const dpr = Math.min(devicePixelRatio, 2);
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, (width * dpr) / 2, (height * dpr) / 2);
+    scale = Math.min(width * 0.424, height * 0.422);
+    dirty = true;
   }
-  resize();
-  window.addEventListener('resize', resize);
-  let raf = 0,
-    previous = 0;
+  function dot(x: number, y: number, r: number) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, tau);
+  }
+  function glow(x: number, y: number, size: number, color: string, strength: number) {
+    const grad = ctx.createRadialGradient(x, y, 0, x, y, size);
+    grad.addColorStop(0, color);
+    grad.addColorStop(0.25, color + '52');
+    grad.addColorStop(1, color + '00');
+    ctx.globalAlpha = strength;
+    ctx.fillStyle = grad;
+    ctx.fillRect(x - size, y - size, size * 2, size * 2);
+  }
+
   function draw(time: number) {
     raf = requestAnimationFrame(draw);
     const p = progress.current;
-    const moving = Math.abs(p - last) > 0.0001;
-    if (!moving && ((motion.matches && !strikes.size && !hadStrikes) || time - previous < 33)) return;
-    hadStrikes = strikes.size > 0;
-    previous = time;
+    if (!dirty && p === last && (time - previous < 30 || (reduce.matches && !strikes.size && !hadStrikes)))
+      return;
     last = p;
-    const section = Math.min(3, Math.floor(p)),
-      ratio = T.MathUtils.smootherstep(p - section, 0, 1);
-    const phase = motion.matches ? 0 : time * 0.00048;
-    staff.position.x = -p * 1.8;
-    staff.position.y = Math.sin(phase * 0.46) * 0.22 - 0.24;
-    const roll = [0.63, 0.35, 0.16, 0.46, 0.56];
-    const tilt = T.MathUtils.lerp(roll[section], roll[section + 1], ratio);
-    const hero = section === 0 ? 1 - ratio : 0;
-    const wave = Math.max(0, 1 - Math.abs(p - 2));
-    points.forEach((poses, i) => {
-      centers[i].lerpVectors(poses[section], poses[section + 1], ratio);
-      centers[i].y += 0.09 * Math.sin(phase + i * 0.041);
+    hadStrikes = !!strikes.size;
+    previous = time;
+    dirty = false;
+    ctx.clearRect(-width / 2, -height / 2, width, height);
+    const phase = reduce.matches ? 0 : time * 0.00025;
+    const chord = harmony(measure.current);
+    const pulse = nodes.map(() => 0);
+    const hand = nodes.map(() => false);
+    const ink = nodes.map(() => '');
+    const plucked = nodes.map(() => -1);
+    strikes.forEach(({ start, until, part }, pitch) => {
+      if (time > until + 430) {
+        strikes.delete(pitch);
+        dirty = true;
+        return;
+      }
+      const i = chord.notes.indexOf(45 + ((pitch - 45 + 36) % 36));
+      if (i < 0) return;
+      const energy = Math.min(1, (until + 430 - time) / 490);
+      if (part === 3) {
+        hand[i] = true;
+        plucked[i] = (time - start) / 1000;
+      }
+      if (energy > pulse[i]) {
+        pulse[i] = energy * (0.44 + 0.56 * Math.exp(-(time - start) / 330));
+        ink[i] = colors[part] ?? '#ffffff';
+      }
     });
-    let location = 0;
-    for (let i = 0; location < centers.length - 1; i++) {
-      const black = isBlack(i);
-      const j = location - (black ? 1 : 0);
-      if (!black) location += 2;
-      const t = j / centers.length;
-      const center = centers[j];
-      x.subVectors(centers[j + 1], centers[Math.max(0, j - 1)]);
-      const spacing = x.length() * (j ? 1 : 2);
-      x.normalize().lerp(horizontal, wave).normalize();
-      z.crossVectors(x, view).normalize();
-      z.applyAxisAngle(x, tilt + 0.28 * Math.sin(phase * 0.62 + t * 14) + hero * 0.14);
-      y.crossVectors(z, x).normalize();
-      frame.makeBasis(x, y, z);
-      dummy.quaternion.setFromRotationMatrix(frame);
-      const unit = T.MathUtils.lerp(0.2, 0.081 * Math.exp(t * 1.82), hero);
-      const size = unit * (6.1 + wave * (5 + 5.5 * Math.cos(phase + t * 40) + 3 * Math.sin(t * 20)));
-      dummy.position.copy(center);
-      if (black) dummy.position.addScaledVector(y, unit * 0.71).addScaledVector(z, -size * 0.185);
-      dummy.scale.set(
-        Math.min(0.61, spacing) * (black ? 0.58 : 0.96),
-        unit * (black ? 0.68 : 0.88),
-        size * (black ? 0.61 : 1),
-      );
-      // Center the playable octaves on the foreground bend.
-      const key = i - 60;
-      const strike = strikes.get(key);
-      const pulse = strike ? T.MathUtils.clamp(1 + (strike.until - time) / 160, 0, 1) : 0;
-      const energy = strikes.size ? pulse : key === 69 ? 0.95 : key === 61 ? 0.82 : key === 52 ? 0.68 : 0;
-      dummy.position.addScaledVector(y, -0.24 * unit * energy);
-      dummy.updateMatrix();
-      keys.setMatrixAt(i, dummy.matrix);
-      color
-        .copy(black ? ebony : ivory)
-        .multiplyScalar(0.16 + t ** 1.4 * 1.05)
-        .lerp(strike ? voices[strike.part] : mint, energy);
-      keys.setColorAt(i, color);
-      keys.count = i + 1;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = '#a5ffe1';
+    for (const d of dust) {
+      ctx.globalAlpha = 0.15 + 0.23 * (1 + sin(d.angle * 30 + phase * 3));
+      const a = d.angle + phase * 0.034 + p * 0.28;
+      const radius = scale * d.r;
+      ctx.fillRect(radius * cos(a), radius * sin(a), d.size, d.size);
     }
-    strikes.forEach((when, key) => {
-      if (time - when.until > 165) strikes.delete(key);
-    });
-    keys.instanceMatrix.needsUpdate = true;
-    keys.instanceColor!.needsUpdate = true;
-    renderer.render(scene, camera);
+    // Scroll bends the orbit from a three-lobed knot to tilted rings, a
+    // figure eight, a rosette and a folded wave. Project depth onto the page.
+    const index = Math.min(3, Math.floor(p));
+    const fraction = (1 - cos(Math.PI * (p - index))) / 2;
+    const mix = (a: number[]) => a[index] + (a[index + 1] - a[index]) * fraction;
+    const tilt = mix([0.33, 1.01, 0.25, 0.57, 0.72]) + 0.08 * sin(phase);
+    const angle = mix([-0.3, 0.83, -0.28, 0.25, -0.75]) + 0.09 * cos(phase);
+    const braid = mix([1, 0.46, 0.24, 1, 0.6]);
+    const fold = mix([0, 0, 1, 0, 0]);
+    const petals = mix([0, 0, 0, 1, 0]);
+    const waves = mix([0, 0, 0, 0, 1]);
+    const spin = 0.24 * sin(phase * 0.5) + p * 0.65;
+    for (let k = 0; k < 3; k++) {
+      const color = tones[k];
+      const shift = (k * tau) / 3;
+      const strength = Math.max(pulse[k], pulse[k + 3], pulse[k + 6]);
+      const active = hover >= 0 && hover % 3 === k;
+      for (let j = 0; j < samples; j++) {
+        const t = (tau * j) / samples;
+        const a = t + spin;
+        const q = 3 * t - shift + phase * 0.5;
+        const z = 0.31 * sin(q) + 0.19 * cos(2 * t + shift + phase);
+        const r =
+          0.685 +
+          braid * (0.212 * cos(q) + petals * 0.11 * sin(6 * t + shift)) +
+          0.036 * sin(2 * a + phase + shift) +
+          0.034 * strength;
+        const x = r * cos(a) + fold * 0.18 * cos(a) * cos(shift);
+        const y =
+          r * ((1 - fold) * sin(a) + fold * 0.68 * sin(2 * a)) * cos(tilt) +
+          z * sin(tilt) +
+          waves * 0.2 * sin(4 * a + shift);
+        const depth = 1 + 0.15 * z;
+        const b = t + spin + angle + 0.68 * sin(2 * t + shift + phase);
+        const w = (0.135 + 0.043 * sin(4 * t + phase)) * (0.9 + strength * 0.36);
+        const v = line[j];
+        // Let the impulse travel both ways from the plucked point.
+        let ripple = 0;
+        if (!reduce.matches)
+          for (let slot = k; slot < 9; slot += 3) {
+            const age = plucked[slot];
+            if (age < 0 || age > 1.3) continue;
+            const arc = Math.abs(t - (tau * positions[slot]) / 9);
+            const distance = Math.min(arc, tau - arc);
+            const wave = distance - age * 3.8;
+            ripple += 0.065 * cos(11 * wave) * Math.exp(-wave * wave * 3 - age * 1.7);
+          }
+        v.x = scale * ripple * cos(b) + scale * depth * (x * cos(angle) - y * sin(angle));
+        v.y = scale * ripple * sin(b) + scale * depth * (y * cos(angle) + x * sin(angle));
+        v.u = scale * w * cos(b) * sin(q + 0.95);
+        v.v = scale * w * sin(b) * cos(q + 0.28);
+      }
+      ctx.strokeStyle = color;
+      ctx.lineJoin = 'round';
+      for (let strand = -20; strand <= 20; strand++) {
+        const f = strand / 20;
+        ctx.beginPath();
+        for (const v of line) ctx.lineTo(v.x + v.u * f, v.y + v.v * f);
+        ctx.closePath();
+        ctx.lineWidth = strand === 0 ? 1.1 : 0.65;
+        ctx.globalAlpha = Math.min(
+          1,
+          (strand === 0 ? 0.73 : 0.18 + 0.11 * (1 - f * f)) * (1 + strength * 0.45 + (active ? 0.28 : 0)),
+        );
+        ctx.stroke();
+      }
+      ctx.fillStyle = color;
+      for (let i = 0; i < samples; i++) {
+        const v = line[(i * 71 + Math.floor(phase * 13)) % samples];
+        const f = sin(i * 3.8 + phase) * 1.53;
+        ctx.globalAlpha = 0.42 + 0.34 * sin(i * 123 + phase * 3);
+        ctx.fillRect(v.x + v.u * f, v.y + v.v * f, 1.25, 1.25);
+      }
+      for (let j = 0; j < 3; j++) {
+        const slot = j * 3 + k;
+        const v = line[(positions[slot] * samples) / 9];
+        nodes[slot].x = v.x;
+        nodes[slot].y = v.y;
+      }
+    }
+    for (let i = 0; i < nodes.length; i++) {
+      const { x, y } = nodes[i];
+      const color = tones[i % 3];
+      const selected = i === hover || hand[i];
+      const amp = pulse[i];
+      glow(x, y, 30 + amp * 62, color, 0.42 + amp * 0.35);
+      ctx.globalCompositeOperation = 'source-over';
+      dot(x, y, selected ? 6 : 3.6 + amp * 2);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#fafff7';
+      ctx.fill();
+      ctx.strokeStyle = ink[i] || color;
+      dot(x, y, (selected ? 13 : 9) + amp * 9);
+      ctx.globalAlpha = selected ? 1 : 0.56;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      if (selected) {
+        const pitch = chord.notes[i];
+        const label = chord.labels[chord.pcs.indexOf(pitch % 12)] + (Math.floor(pitch / 12) - 1);
+        ctx.font = '500 13px monospace';
+        ctx.globalAlpha = 1;
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = '#080a0b';
+        ctx.lineWidth = 4;
+        ctx.strokeText(label, x, y - 26);
+        ctx.fillText(label, x, y - 26);
+      }
+      ctx.globalCompositeOperation = 'lighter';
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
   }
+
+  function nearest(e: PointerEvent) {
+    const box = canvas.getBoundingClientRect();
+    const dx = e.clientX - box.left - width / 2,
+      dy = e.clientY - box.top - height / 2;
+    let best = Infinity,
+      slot = 0;
+    nodes.forEach(({ x, y }, i) => {
+      const d = (x - dx) ** 2 + (y - dy) ** 2;
+      if (d < best) {
+        best = d;
+        slot = i;
+      }
+    });
+    return slot;
+  }
+  function down(e: PointerEvent) {
+    if (e.button !== 0) return;
+    canvas.setPointerCapture(e.pointerId);
+    hover = nearest(e);
+    dirty = true;
+    const pending = e.pointerType === 'touch';
+    fingers.set(e.pointerId, { slot: hover, when: e.timeStamp, x: e.clientX, y: e.clientY, pending });
+    if (!pending) pluck(hover);
+  }
+  function move(e: PointerEvent) {
+    const slot = nearest(e);
+    if (hover !== slot) {
+      hover = slot;
+      dirty = true;
+    }
+    const f = fingers.get(e.pointerId);
+    if (!f) return;
+    // A vertical swipe belongs to the page. Only play a tap on release
+    // or when the finger clearly starts moving across the strings.
+    if (f.pending) {
+      const dx = Math.abs(e.clientX - f.x),
+        dy = Math.abs(e.clientY - f.y);
+      if (dx < 7 || dx < dy) return;
+      f.pending = false;
+    } else if (f.slot === slot || e.timeStamp - f.when < 85) return;
+    f.slot = slot;
+    f.when = e.timeStamp;
+    pluck(slot);
+  }
+  function end(e: PointerEvent) {
+    const finger = fingers.get(e.pointerId);
+    if (e.type === 'pointerup' && finger?.pending && Math.abs(e.clientY - finger.y) < 12)
+      pluck(finger.slot);
+    fingers.delete(e.pointerId);
+    hover = -1;
+    dirty = true;
+  }
+  resize();
   draw(performance.now());
-  canvas.dataset.live = 'true';
+  window.addEventListener('resize', resize);
+  canvas.addEventListener('pointerdown', down);
+  canvas.addEventListener('pointermove', move);
+  canvas.addEventListener('pointerup', end);
+  canvas.addEventListener('pointercancel', end);
+  canvas.addEventListener('pointerleave', end);
   return () => {
-    delete canvas.dataset.live;
     cancelAnimationFrame(raf);
     window.removeEventListener('resize', resize);
-    keys.dispose();
-    lines.forEach((line) => line.dispose());
-    ink.dispose();
-    sheet.dispose();
-    head.dispose();
-    stem.dispose();
-    dust.dispose();
-    sparkle.dispose();
-    geo.dispose();
-    material.dispose();
-    renderer.dispose();
+    canvas.removeEventListener('pointerdown', down);
+    canvas.removeEventListener('pointermove', move);
+    canvas.removeEventListener('pointerup', end);
+    canvas.removeEventListener('pointercancel', end);
+    canvas.removeEventListener('pointerleave', end);
   };
 }

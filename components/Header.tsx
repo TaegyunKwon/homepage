@@ -5,7 +5,6 @@ import { usePathname } from 'next/navigation';
 import { usePlayer } from './usePlayer';
 import FuguePanel from './FuguePanel';
 import { harmony } from './fugue';
-import { scoreIndex } from './piano';
 import styles from '../styles/Header.module.css';
 
 export default function Header() {
@@ -22,18 +21,6 @@ function lightNotes(pitch: number) {
 
 function ReadingHeader() {
   const player = usePlayer('off', lightNotes);
-  const pathname = usePathname();
-  const { piano, progress } = player;
-  useEffect(() => {
-    function scroll() {
-      const max = document.documentElement.scrollHeight - innerHeight;
-      progress.current = max > 0 ? 4 * Math.min(1, Math.max(0, scrollY / max)) : 0;
-      piano.current?.move(scoreIndex(progress.current));
-    }
-    scroll();
-    window.addEventListener('scroll', scroll, { passive: true });
-    return () => window.removeEventListener('scroll', scroll);
-  }, [pathname, piano, progress]);
   return <SiteHeader player={player} />;
 }
 

@@ -49,11 +49,13 @@ The website build checks that `cv/publications.tex` matches the shared data. Com
 
 ## Interactive homepage
 
-The five sections cue bars 1, 21, 47, 62 and 96 of Shostakovich’s Fugue in A major, Op. 87 No. 7. Shorter movements cue intermediate entries. Use a wheel, touch scroll or **Scroll to play** to start. If playback is blocked, press **Tap to play**. On inner pages, sound is opt-in.
+The homepage plays Shostakovich’s Fugue in A major, Op. 87 No. 7. Scroll or touch the strings to start. If playback is blocked, press **Tap to play**. On inner pages, sound is opt-in.
 
-Open the arrow next to the sound button. Turn off **Follow scroll** and choose **↺ Start** to hear all 99 bars in order. Select a voice to bring it forward and select it again to restore balance. The triangle shows the inferred triad. Rings mark sounding pitch classes. See the [analysis and reproduction notes](analysis/fugue.md) for the source, method and distribution caveat.
+Drag across the sculpture, tap it or focus it and use number keys 1–9. The three strings follow the current chord over three octaves. The audio clock determines which chord to play, including during the short lookahead before a chord change. Shared tones can keep ringing. Scroll speed gently lifts the tempo from 64 to at most 76.8 half notes per minute without skipping any music.
 
-Edit text in `app/page.tsx`, scroll cues and explanations in `components/fugue.ts`, Web Audio scheduling in `components/piano.ts` and the 3D poses in `components/stage.ts`. The generated score in `data/fugue.json` uses eighth notes for offsets and durations. Each event stores offset within the bar, voice, MIDI pitch, duration and velocity. Browsers without WebGL 2 show a still render.
+Open the arrow next to the sound button. Turn off **Follow scroll tempo** for a steady tempo. Use **↺ Start**, the measure slider or the entry menu to seek. Select a voice to bring it forward and select it again to restore balance. The triangle shows the inferred triad. Rings mark sounding pitch classes. See the [analysis and reproduction notes](analysis/fugue.md) for the source, method and distribution caveat.
+
+Edit text in `app/page.tsx`, the harmony and listening notes in `components/fugue.ts`, Web Audio scheduling in `components/piano.ts` and the sculpture in `components/stage.ts`. The generated score in `data/fugue.json` uses eighth notes for offsets and durations. Each event stores offset within the bar, voice, MIDI pitch, duration and velocity.
 
 The piano samples come from Alexander Holm’s Salamander Grand Piano V3. See [credits and modifications](public/piano/credits.txt).
 

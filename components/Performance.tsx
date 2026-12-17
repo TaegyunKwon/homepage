@@ -1,45 +1,35 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { colors } from './fugue';
+import { harmony } from './fugue';
 import { SiteHeader } from './Header';
 import header from '../styles/Header.module.css';
 import { usePlayer } from './usePlayer';
-import { isBlack, scoreIndex } from './piano';
+import { createStage, type Strike } from './stage';
 import styles from '../styles/Home.module.css';
 
-const keys = Array.from({ length: 56 }, (_, i) => i + 36);
-const pitches = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 export default function Performance({ names }: { names: string[] }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const keysRef = useRef<HTMLDivElement>(null);
-  const strikes = useRef(new Map<number, { until: number; part: number }>());
+  const strikes = useRef(new Map<number, Strike>());
   const [chapter, setChapter] = useState(0);
-  const reset = useCallback(() => {
-    strikes.current.clear();
-    keysRef.current?.getAnimations({ subtree: true }).forEach((a) => a.cancel());
-  }, []);
+  const measure = useRef(0);
+  const reset = useCallback(() => strikes.current.clear(), []);
   const onNote = useCallback((note: number, part: number, seconds: number) => {
-    const duration = seconds * 1000;
-    strikes.current.set(note, { part, until: performance.now() + duration });
-    const button = keysRef.current?.children[note - 36];
-    button?.getAnimations().forEach((a) => a.cancel());
-    const backgroundColor = colors[part] ?? '#ffffff';
-    button?.animate([{ backgroundColor }, { backgroundColor, offset: duration / (duration + 160) }, {}], {
-      duration: duration + 160,
-    });
+    const start = performance.now();
+    strikes.current.set(note, { part, start, until: start + seconds * 1000 });
   }, []);
   const player = usePlayer('ready', onNote, reset);
-  const { progress, piano, sound, start, stop } = player;
+  const { progress, piano, sound, start, stop, step } = player;
   useEffect(() => {
-    let dispose: (() => void) | undefined;
-    let cancelled = false;
+    measure.current = step;
+  }, [step]);
+  useEffect(() => {
+    const dispose = createStage(canvas.current!, progress, measure, strikes.current, start);
     const sections = Array.from(document.querySelectorAll<HTMLElement>('.' + styles.chapter));
     function update() {
       const height = Math.max(1, sections[1].offsetTop - sections[0].offsetTop);
       const p = Math.max(0, Math.min(sections.length - 1, window.scrollY / height));
       progress.current = p;
-      piano.current?.move(scoreIndex(p));
       setChapter(Math.round(p));
       sections.forEach((item, i) => {
         const distance = Math.abs(p - i);
@@ -58,6 +48,7 @@ export default function Performance({ names }: { names: string[] }) {
     }
     function key(e: KeyboardEvent) {
       if (
+        !e.defaultPrevented &&
         ['PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'Home', 'End', ' '].includes(e.key) &&
         !(e.target instanceof HTMLButtonElement) &&
         !(e.target instanceof HTMLInputElement)
@@ -72,13 +63,6 @@ export default function Performance({ names }: { names: string[] }) {
         void piano.current?.resume().catch(stop);
     }
     update();
-    import('./stage')
-      .then(({ createStage }) => {
-        if (!cancelled && canvas.current) dispose = createStage(canvas.current, progress, strikes.current);
-      })
-      .catch(() => {
-        /* Keep the rendered poster if 3D is unavailable. */
-      });
     window.addEventListener('scroll', update, { passive: true });
     window.addEventListener('resize', update);
     window.addEventListener('wheel', wheel, { passive: true });
@@ -87,8 +71,7 @@ export default function Performance({ names }: { names: string[] }) {
     window.addEventListener('touchmove', gesture, { passive: true });
 
     return () => {
-      cancelled = true;
-      dispose?.();
+      dispose();
 
       window.removeEventListener('scroll', update);
       window.removeEventListener('resize', update);
@@ -102,7 +85,22 @@ export default function Performance({ names }: { names: string[] }) {
   const next = (chapter + 1) % names.length;
   return (
     <>
-      <canvas className={styles.canvas} ref={canvas} aria-hidden="true" />
+      <canvas
+        ref={canvas}
+        className={styles.canvas}
+        tabIndex={0}
+        role="button"
+        aria-label="Play along with the fugue. Drag across the strings or use keys 1 to 9."
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') e.preventDefault();
+          if (e.repeat) return;
+          if (/^[1-9]$/.test(e.key)) start(Number(e.key) - 1);
+          if (e.key === 'Enter' || e.key === ' ') start(4);
+        }}
+        onClick={(e) => {
+          if (e.detail === 0) start(4);
+        }}
+      />
       <SiteHeader player={player} />
       <div className={styles.dock}>
         <a
@@ -115,23 +113,10 @@ export default function Performance({ names }: { names: string[] }) {
           <span style={{ transform: next ? '' : 'rotate(180deg)' }}>↓</span>
           {!next ? 'Back to top' : chapter ? names[next] : 'Scroll to play'}
         </a>
-        <div className={styles.keyboard} ref={keysRef} role="group" aria-label="Play piano">
-          {keys.map((note) => (
-            <button
-              key={note}
-              className={isBlack(note) ? styles.black : styles.white}
-              aria-label={pitches[note % 12] + (Math.floor(note / 12) - 1)}
-              onPointerDown={(e) => {
-                if (e.button === 0) start(note);
-              }}
-              onPointerEnter={(e) => {
-                if (e.buttons === 1 && e.pointerType === 'mouse') start(note);
-              }}
-              onClick={(e) => {
-                if (!e.detail) start(note);
-              }}
-            />
-          ))}
+        <div className={styles.prompt}>
+          <span>{harmony(step).labels.join(' · ')}</span>
+          <i />
+          Drag to play along
         </div>
         <div className={styles.count}>
           <strong>0{chapter + 1}</strong>

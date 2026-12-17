@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { createPiano, scoreIndex } from './piano';
+import { createPiano } from './piano';
 type Sound = 'ready' | 'loading' | 'blocked' | 'playing' | 'off' | 'error';
 
 export function usePlayer(
@@ -30,11 +30,11 @@ export function usePlayer(
   }, [change, reset]);
 
   const start = useCallback(
-    (key?: number, target?: number) => {
+    (slot?: number, target?: number) => {
       if (piano.current) {
         if (sound.current === 'blocked') void piano.current.resume().catch(stop);
         if (target != null) piano.current.seek(target);
-        if (key != null) piano.current.manual(key);
+        if (slot != null) piano.current.manual(slot);
         return;
       }
       change('loading');
@@ -48,7 +48,7 @@ export function usePlayer(
             change('blocked');
         }, 500);
         instrument
-          .start(target ?? (mode.current ? scoreIndex(progress.current) : 0), volume.current, key)
+          .start(target ?? 0, volume.current, slot)
           .then(() => {
             if (piano.current === instrument) change('playing');
           })
@@ -68,11 +68,19 @@ export function usePlayer(
   );
 
   useEffect(() => {
+    let previous = window.scrollY;
+    function scroll() {
+      const position = window.scrollY;
+      piano.current?.move(Math.abs(position - previous) / Math.max(1, innerHeight));
+      previous = position;
+    }
+    window.addEventListener('scroll', scroll, { passive: true });
     function visibility() {
       if (document.hidden && piano.current) stop();
     }
     document.addEventListener('visibilitychange', visibility);
     return () => {
+      window.removeEventListener('scroll', scroll);
       document.removeEventListener('visibilitychange', visibility);
       piano.current?.close();
       piano.current = undefined;
@@ -82,7 +90,6 @@ export function usePlayer(
     setFollow(enabled);
     mode.current = enabled;
     piano.current?.follow(enabled);
-    if (enabled) piano.current?.seek(scoreIndex(progress.current));
   }
   function listen(bar: number) {
     start(undefined, (bar - 1) * 8);
