@@ -1,6 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { harmony } from './fugue';
 import { createLight } from './light';
 import { SiteHeader } from './Header';
@@ -9,12 +11,16 @@ import { usePlayer } from './usePlayer';
 import { createStage, type Strike } from './stage';
 import styles from '../styles/Home.module.css';
 
-export default function Performance({ names }: { names: string[] }) {
+const Player = createContext<ReturnType<typeof usePlayer> | null>(null);
+
+// The layout owns the audio device, light history and gesture surface.
+// Route changes move the instrument but never restart the performance.
+export default function Performance({ children }: { children: React.ReactNode }) {
+  const home = usePathname() === '/';
   const surface = useRef<HTMLCanvasElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [spectrum] = useState(createLight);
   const strikes = useRef(new Map<number, Strike>());
-  const [chapter, setChapter] = useState(0);
   const measure = useRef(0);
   const reset = useCallback(() => strikes.current.clear(), []);
   const onNote = useCallback(
@@ -22,17 +28,23 @@ export default function Performance({ names }: { names: string[] }) {
       const start = performance.now();
       // Deposit every onset, even if two voices strike the same note in one frame.
       spectrum.expose(note, level, seconds, start);
+      const roll = document.querySelector('[data-piano-roll]');
+      if (roll && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        roll.querySelectorAll(`[data-midi="${note}"]`).forEach((key) => {
+          key.animate([{ fill: '#fff', opacity: 1 }, {}], { duration: 650 });
+        });
+      }
       strikes.current.set(note, { part, start, until: start + seconds * 1000 });
     },
     [spectrum],
   );
   const player = usePlayer('ready', onNote, reset);
-  const { piano, sound, start, stop, step } = player;
+  const { piano, start, step } = player;
   useEffect(() => {
     measure.current = step;
   }, [step]);
   useEffect(() => {
-    const dispose = createStage(
+    return createStage(
       surface.current!,
       canvas.current!,
       measure,
@@ -42,6 +54,39 @@ export default function Performance({ names }: { names: string[] }) {
       () => piano.current?.spectrum(),
       () => piano.current?.position(),
     );
+  }, [start, piano, spectrum]);
+  return (
+    <Player.Provider value={player}>
+      <div className={styles.instrument} data-reading={!home}>
+        <canvas className={styles.canvas} ref={surface} aria-hidden="true" />
+        <canvas
+          ref={canvas}
+          className={styles.canvas}
+          tabIndex={0}
+          role="button"
+          aria-label="Play along with the fugue. Drag across the notes or particles or use keys 1 to 9."
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') e.preventDefault();
+            if (e.repeat) return;
+            if (/^[1-9]$/.test(e.key)) start(Number(e.key) - 1);
+            if (e.key === 'Enter' || e.key === ' ') start(4);
+          }}
+          onClick={(e) => {
+            if (e.detail === 0) start(4);
+          }}
+        />
+      </div>
+      <SiteHeader player={player} />
+      {children}
+    </Player.Provider>
+  );
+}
+
+export function HomeNavigation({ names }: { names: string[] }) {
+  const player = useContext(Player)!;
+  const { step, piano, sound, start, stop } = player;
+  const [chapter, setChapter] = useState(0);
+  useEffect(() => {
     const sections = Array.from(document.querySelectorAll<HTMLElement>('.' + styles.chapter));
     function update() {
       const height = Math.max(1, sections[1].offsetTop - sections[0].offsetTop);
@@ -86,8 +131,6 @@ export default function Performance({ names }: { names: string[] }) {
     window.addEventListener('touchmove', gesture, { passive: true });
 
     return () => {
-      dispose();
-
       window.removeEventListener('scroll', update);
       window.removeEventListener('resize', update);
       window.removeEventListener('wheel', wheel);
@@ -95,36 +138,22 @@ export default function Performance({ names }: { names: string[] }) {
       window.removeEventListener('touchend', unlock);
       window.removeEventListener('touchmove', gesture);
     };
-  }, [start, stop, piano, sound, spectrum]);
+  }, [start, stop, piano, sound]);
 
   const next = (chapter + 1) % names.length;
+  function visit(e: React.MouseEvent<HTMLAnchorElement>) {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    if (sound.current === 'ready' || sound.current === 'blocked') start();
+    document.getElementById(e.currentTarget.hash.slice(1))?.scrollIntoView();
+  }
   return (
     <>
-      <canvas className={styles.canvas} ref={surface} aria-hidden="true" />
-      <canvas
-        ref={canvas}
-        className={styles.canvas}
-        tabIndex={0}
-        role="button"
-        aria-label="Play along with the fugue. Drag across the notes or strings or use keys 1 to 9."
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') e.preventDefault();
-          if (e.repeat) return;
-          if (/^[1-9]$/.test(e.key)) start(Number(e.key) - 1);
-          if (e.key === 'Enter' || e.key === ' ') start(4);
-        }}
-        onClick={(e) => {
-          if (e.detail === 0) start(4);
-        }}
-      />
-      <SiteHeader player={player} />
       <div className={styles.dock}>
-        <a
+        <Link
           className={styles.scroll}
           href={'#' + names[next].toLowerCase()}
-          onClick={() => {
-            if (sound.current === 'ready' || sound.current === 'blocked') start();
-          }}
+          scroll={false}
+          onClick={visit}
         >
           <svg
             viewBox="0 0 13 40"
@@ -142,7 +171,7 @@ export default function Performance({ names }: { names: string[] }) {
             : chapter || player.status === 'ended'
               ? names[next]
               : 'Scroll to play'}
-        </a>
+        </Link>
         <div className={styles.prompt}>
           <span>{harmony(step).labels.join(' · ')}</span>
           <i />
@@ -150,14 +179,16 @@ export default function Performance({ names }: { names: string[] }) {
         </div>
         <div className={styles.count} aria-label={`Section ${chapter + 1} of ${names.length}`}>
           {names.map((name, i) => (
-            <a
+            <Link
+              scroll={false}
+              onClick={visit}
               href={'#' + name.toLowerCase()}
               key={name}
               aria-label={name}
               aria-current={chapter === i ? 'step' : undefined}
             >
               {['I', 'II', 'III', 'IV', 'V'][i]}
-            </a>
+            </Link>
           ))}
         </div>
       </div>

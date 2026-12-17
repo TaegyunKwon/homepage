@@ -8,23 +8,6 @@ import FuguePanel from './FuguePanel';
 import { harmony } from './fugue';
 import styles from '../styles/Header.module.css';
 
-export default function Header() {
-  const pathname = usePathname();
-  return pathname === '/' ? null : <ReadingHeader />;
-}
-
-function lightNotes(pitch: number) {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  document.querySelectorAll(`[data-midi="${pitch}"]`).forEach((note) => {
-    note.animate([{ fill: '#fff', opacity: 1 }, {}], { duration: 650 });
-  });
-}
-
-function ReadingHeader() {
-  const player = usePlayer('off', lightNotes);
-  return <SiteHeader player={player} />;
-}
-
 export function SiteHeader({ player }: { player: ReturnType<typeof usePlayer> }) {
   const { status, step, stop } = player;
   const pathname = usePathname();
@@ -40,7 +23,7 @@ export function SiteHeader({ player }: { player: ReturnType<typeof usePlayer> })
     return () => document.removeEventListener('pointerdown', close);
   }, [open]);
   const soundText = {
-    ready: 'Sound on',
+    ready: home ? 'Sound on' : 'Play piano',
     loading: 'Loading',
     playing: 'Sound on',
     ended: 'Replay',
@@ -48,7 +31,7 @@ export function SiteHeader({ player }: { player: ReturnType<typeof usePlayer> })
     blocked: 'Tap to play',
     error: 'Retry audio',
   };
-  const enabled = ['ready', 'loading', 'playing'].includes(status);
+  const enabled = (home && status === 'ready') || status === 'loading' || status === 'playing';
   return (
     <header className={styles.header} data-home={home}>
       <Link className={styles.logo} href={home ? '#intro' : '/'} aria-label="Taegyun Kwon home">

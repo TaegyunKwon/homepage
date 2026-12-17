@@ -26,7 +26,7 @@
 .dialog>img {display:block;width:100%;height:78svh;object-fit:contain;}
 .dialog .caption {padding:0 8px;}
 :global(body):has(.dialog[open]) {overflow:hidden;}
-@media(max-width:860px){
+@media(max-width:860px),(min-width:1024px) and (max-width:1510px){
  .work {display:flex;flex-direction:column;}
  .gallery {width:100%;}
  .bar {margin-bottom:25px;}

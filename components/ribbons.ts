@@ -5,37 +5,75 @@ type Band = ReturnType<typeof createLight>['bands'][number];
 export type Point = { x: number; y: number; u: number; v: number };
 type Layer = {
   begin: (width: number, height: number, scale: number) => void;
-  draw: (line: Point[], band: Band, index: number, offset: number, power: number) => void;
+  draw: (
+    line: Point[],
+    band: Band,
+    index: number,
+    offset: number,
+    power: number,
+    phase: number,
+  ) => void;
   finish: (bands: Band[], lamps: Float32Array, bloom: number) => void;
   dispose: () => void;
 };
 
-// Paint the intensity of three optical bands into a texture. Mixing and
-// output transfer stay on the GPU. No framebuffer readback in the render loop.
+// Four stable coordinates per grain. Resizing the viewport samples a
+// prefix of the same cloud, never a freshly randomised frame.
+const grains = 24000;
+function constellation(count: number) {
+  let state = 234079;
+  const data = new Float32Array(count * 4);
+  for (let i = 0; i < data.length; i++) {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    data[i] = state / 4294967296;
+  }
+  return data;
+}
+
+// The centreline and its local width are streamed once for each voice.
+// Advect grains in its coordinates. Joining the final sample to the first
+// keeps every trajectory continuous across the seam.
 const vertex = `#version 300 es
-layout(location=0) in vec3 v;
-out float edge;
-void main(){ gl_Position=vec4(v.xy,0.,1.); edge=v.z; }`;
-const fringes = `#version 300 es
 precision highp float;
-in float edge;
+layout(location=0) in vec4 seed;
+uniform highp sampler2D curve;
+uniform vec4 viewport;
+uniform vec3 wave;
 uniform vec3 channel;
-uniform vec2 wave;
+out vec3 radiance;
+const float tau=6.283185307;
+void main(){
+  float time=wave.z;
+  float phi=tau*seed.w;
+  float a=tau*seed.x;
+  float flow=.016*sin(time+phi)+.009*sin(1.8*time+a*3.);
+  int count=textureSize(curve,0).x;
+  float u=fract(seed.x+flow)*float(count);
+  int i=int(u)%count;
+  vec4 p=mix(texelFetch(curve,ivec2(i,0),0),
+             texelFetch(curve,ivec2((i+1)%count,0),0),fract(u));
+  float side=seed.y*2.-1.;
+  float depth=seed.z*seed.z;
+  float orbit=phi+time*(.55+depth)+.35*sin(a*2.+time);
+  float scatter=.012+.15*depth*depth;
+  vec2 offset=scatter*vec2(cos(orbit),sin(orbit+a*.45));
+  vec2 pos=p.xy+p.zw*(side+.09*sin(orbit+a))+viewport.z*offset;
+  gl_Position=vec4(pos*viewport.xy,0.,1.);
+  float rare=pow(seed.w,18.);
+  gl_PointSize=max(2.,viewport.w*(1.84+seed.z+1.8*rare));
+  float fringe=.5+.5*cos(tau*(1420.*side+wave.y)/wave.x);
+  float envelope=1.-.79*side*side;
+  float intensity=(.065+.18*fringe+.31*rare)*envelope*(1.-.57*depth);
+  radiance=channel*intensity;
+}`;
+const dust = `#version 300 es
+precision highp float;
+in vec3 radiance;
 out vec4 result;
 void main(){
-  float phase=(1420.*edge+wave.y)/wave.x;
-  float distanceToCrest=abs(fract(phase+.5)-.5);
-  float footprint=max(fwidth(phase),.002);
-  float detail=1.-smoothstep(.18,.56,footprint);
-  float fringe=.5+.5*cos(6.2831853*phase)*detail;
-  float crest=1.-smoothstep(0.,.013+footprint,distanceToCrest);
-  float envelope=pow(max(0.,1.-edge*edge),1.45);
-  float filament=.5+.5*cos(6.2831853*phase*5.03);
-  float thread=pow(filament,6.)*(1.-smoothstep(.04,.104,footprint));
-  float silk=.5+.5*cos(6.2831853*phase*2.81);
-  float hair=pow(silk,12.)*(1.-smoothstep(.064,.18,footprint));
-  float energy=(.012+.033*fringe+.104*crest*detail+.105*thread+.064*hair)*envelope;
-  result=vec4(channel*energy,1.);
+  vec2 point=gl_PointCoord*2.-1.;
+  float r2=dot(point,point);
+  result=vec4(radiance*exp2(-4.5*r2)*(1.-smoothstep(.7,1.,r2)),1.);
 }`;
 const screen = `#version 300 es
 out vec2 uv;
@@ -101,10 +139,11 @@ function accelerated(gl: WebGL2RenderingContext, count: number): Layer {
       throw new Error(gl.getProgramInfoLog(p) ?? 'Shader error');
     return p;
   }
-  const layer = program(vertex, fringes),
+  const layer = program(vertex, dust),
     output = program(screen, mixLight);
   const channel = gl.getUniformLocation(layer, 'channel'),
     wave = gl.getUniformLocation(layer, 'wave'),
+    viewport = gl.getUniformLocation(layer, 'viewport'),
     colors = gl.getUniformLocation(output, 'spectrum'),
     lights = gl.getUniformLocation(output, 'lamp[0]'),
     size = gl.getUniformLocation(output, 'size'),
@@ -114,26 +153,17 @@ function accelerated(gl: WebGL2RenderingContext, count: number): Layer {
     gl.getUniformLocation(output, 'origin[0]'),
     circle.flatMap(({ x, y }) => [x, y]),
   );
-  // Subdivide across the ribbon to prevent diagonal sawteeth when the
-  // two edges twist past each other. Reuse a single static index buffer.
-  const columns = 13;
-  const vertices = new Float32Array(count * columns * 3);
-  const indices = new Uint16Array(6 * count * (columns - 1));
-  let at = 0;
-  for (let i = 0; i < count; i++)
-    for (let c = 0; c < columns - 1; c++) {
-      const a = i * columns + c,
-        b = ((i + 1) % count) * columns + c;
-      indices.set([a, b, a + 1, b, b + 1, a + 1], at);
-      at += 6;
-    }
-  const mesh = gl.createBuffer();
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh);
-  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+  const samples = new Float32Array(count * 4);
   const buffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, constellation(3 * grains), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);
-  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+  gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+  const curve = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, curve);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, count, 1, 0, gl.RGBA, gl.FLOAT, null);
   const texture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -146,12 +176,14 @@ function accelerated(gl: WebGL2RenderingContext, count: number): Layer {
     h = 0,
     sx = 0,
     sy = 0,
-    scale = 1;
+    scale = 1,
+    visible = grains;
   return {
     begin(width, height, radius) {
       scale = radius;
       sx = 2 / width;
       sy = -2 / height;
+      gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
       if (w !== gl.drawingBufferWidth || h !== gl.drawingBufferHeight) {
         w = gl.drawingBufferWidth;
@@ -161,33 +193,36 @@ function accelerated(gl: WebGL2RenderingContext, count: number): Layer {
       }
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.useProgram(layer);
+      gl.bindTexture(gl.TEXTURE_2D, curve);
+      const density = w / width;
+      visible = Math.min(grains, Math.max(700, Math.round(0.2 * radius * radius)));
+      gl.uniform4f(viewport, sx, sy, radius, density);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE);
     },
-    draw(line, band, index, offset, power) {
+    draw(line, band, index, offset, power, phase) {
       let n = 0;
       for (const v of line) {
-        for (let c = 0; c < columns; c++) {
-          const side = (2 * c) / (columns - 1) - 1;
-          vertices[n++] = (v.x + side * v.u) * sx;
-          vertices[n++] = (v.y + side * v.v) * sy;
-          vertices[n++] = side;
-        }
+        samples[n++] = v.x;
+        samples[n++] = v.y;
+        samples[n++] = v.u;
+        samples[n++] = v.v;
       }
-      gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STREAM_DRAW);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, count, 1, gl.RGBA, gl.FLOAT, samples);
       gl.uniform3f(
         channel,
         index === 0 ? power : 0,
         index === 1 ? power : 0,
         index === 2 ? power : 0,
       );
-      gl.uniform2f(wave, band.nm, offset);
-      gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0);
+      gl.uniform3f(wave, band.nm, offset, phase);
+      gl.drawArrays(gl.POINTS, index * grains, visible);
     },
     finish(bands, lamps, bloom) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.disable(gl.BLEND);
       gl.useProgram(output);
+      gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.uniform2f(size, 2 / (sx * scale), 2 / (sy * scale));
       gl.uniform4fv(lights, lamps);
       gl.uniform1f(spread, bloom);
@@ -200,7 +235,7 @@ function accelerated(gl: WebGL2RenderingContext, count: number): Layer {
     },
     dispose() {
       gl.deleteBuffer(buffer);
-      gl.deleteBuffer(mesh);
+      gl.deleteTexture(curve);
       gl.deleteFramebuffer(frame);
       gl.deleteTexture(texture);
       gl.deleteProgram(layer);
@@ -209,9 +244,11 @@ function accelerated(gl: WebGL2RenderingContext, count: number): Layer {
   };
 }
 
-// Lower-resolution fringe sampling for devices without WebGL 2.
+// Draw a sparser set of the same grains on devices without WebGL 2.
 function flat(ctx: CanvasRenderingContext2D): Layer {
   let radius = 0;
+  const count = 3600;
+  const seeds = constellation(3 * count);
   return {
     begin(w, h, scale) {
       radius = scale;
@@ -220,20 +257,27 @@ function flat(ctx: CanvasRenderingContext2D): Layer {
       ctx.clearRect(-w, -h, 2 * w, 2 * h);
       ctx.globalCompositeOperation = 'lighter';
     },
-    draw(line, band, index, offset, power) {
+    draw(line, band, index, offset, power, phase) {
       const { r, g, b, nm } = band;
       const white = Math.max(r, g, b);
-      ctx.strokeStyle =
-        'rgb(' + [r, g, b].map((x) => Math.round(215 * (0.57 * white + 0.43 * x))).join(',') + ')';
-      for (let strand = -14; strand <= 14; strand++) {
-        const f = strand / 14;
-        const fringe = 0.5 + 0.5 * Math.cos((2 * Math.PI * (1420 * f + offset)) / nm);
-        ctx.globalAlpha = power * (0.06 + 0.22 * fringe) * (1 - f * f);
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        for (const v of line) ctx.lineTo(v.x + v.u * f, v.y + v.v * f);
-        ctx.closePath();
-        ctx.stroke();
+      ctx.fillStyle =
+        'rgb(' + [r, g, b].map((x) => Math.round(235 * (0.62 * white + 0.38 * x))).join(',') + ')';
+      const visible = Math.min(count, Math.floor(radius * radius * 0.06));
+      for (let i = 0; i < visible; i++) {
+        const n = 4 * (i + count * index);
+        const side = seeds[n + 1] * 2 - 1;
+        const orbit = 6.2831853 * seeds[n + 3] + phase;
+        const u = ((1 + seeds[n] + 0.016 * Math.sin(orbit)) % 1) * line.length;
+        const a = line[Math.floor(u)],
+          b = line[(Math.floor(u) + 1) % line.length],
+          f = u % 1;
+        const spread = radius * (0.012 + 0.15 * seeds[n + 2] ** 4);
+        const x = (a.x + side * a.u) * (1 - f) + (b.x + side * b.u) * f + spread * Math.cos(orbit);
+        const y = (a.y + side * a.v) * (1 - f) + (b.y + side * b.v) * f + spread * Math.sin(orbit);
+        const fringe = 0.5 + 0.5 * Math.cos((6.2831853 * (1420 * side + offset)) / nm);
+        const size = 0.8 + seeds[n + 2];
+        ctx.globalAlpha = power * (0.19 + 0.41 * fringe) * (1 - 0.7 * side * side);
+        ctx.fillRect(x, y, size, size);
       }
     },
     finish(_, lamps, bloom) {

@@ -1,6 +1,6 @@
 import localFont from 'next/font/local'
 import type { Metadata } from 'next'
-import Header from '../components/Header'
+import Performance from '../components/Performance'
 import '../styles/globals.css'
 
 const cormorant = localFont({
@@ -28,8 +28,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body id="top" className={`${geist.variable} ${geistMono.variable} ${cormorant.variable}`}>
-        <Header />
-        {children}
+        <Performance>{children}</Performance>
       </body>
     </html>
   );

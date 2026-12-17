@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import Performance from '../components/Performance';
+import { HomeNavigation } from '../components/Performance';
 import styles from '../styles/Home.module.css';
 
 const chapters = [
@@ -51,7 +51,7 @@ const chapters = [
 export default function Home() {
   return (
     <main className={styles.main} id="main-content">
-      <Performance names={chapters.map((c) => (c.href ? c.title : 'Intro'))} />
+      <HomeNavigation names={chapters.map((c) => (c.href ? c.title : 'Intro'))} />
       {chapters.map(({ title, label, description, href, action }, index) => (
         <section
           className={styles.chapter}

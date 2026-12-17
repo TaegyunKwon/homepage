@@ -3,6 +3,10 @@ import PianoRoll from './PianoRoll';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Image from 'next/image';
+import feedbackImage from '../../public/images/projects/세종.webp';
+import avImage from '../../public/images/projects/Audiovisual.webp';
+import motionImage from '../../public/images/projects/Motion.webp';
+import virtuosoImage from '../../public/images/projects/vnet.webp';
 import styles from '../../styles/Projects.module.css';
 
 export const metadata: Metadata = { title: 'Projects — Taegyun Kwon' };
@@ -13,7 +17,7 @@ const projects = [
     number: '01',
     title: 'Learning through musical dialogue',
     subtitle: 'Conversational AI feedback for expressive music performance',
-    image: '/images/projects/세종.webp',
+    image: feedbackImage,
     period: '2024 — Present',
     tag: 'MUSIC EDUCATION / AI',
     context: 'Sejong Research Fellowship · 2024–2028',
@@ -32,7 +36,7 @@ const projects = [
     number: '02',
     title: 'Listening and responding in real time',
     subtitle: 'Audiovisual processing for interactive AI performance',
-    image: '/images/projects/Audiovisual.webp',
+    image: avImage,
     period: '2023 — Present',
     tag: 'LIVE PERFORMANCE / INTERACTION',
     context: 'Collaboration with Jiyun Park, Jaeran Choi, and the MACLab performance team',
@@ -58,7 +62,7 @@ const projects = [
     number: '03',
     title: 'Understanding the pianist’s movement',
     subtitle: 'Multimodal piano performance data collection and generation',
-    image: '/images/projects/Motion.webp',
+    image: motionImage,
     period: '2021 — Present',
     tag: 'MOTION / MULTIMODAL DATA',
     context: 'Collaboration with the MACLab multimodal performance team · YAMAHA collaboration from 2023',
@@ -82,7 +86,7 @@ const projects = [
     number: '04',
     title: 'From the score to an expressive performance',
     subtitle: 'Machine learning for expressive piano performance',
-    image: '/images/projects/vnet.webp',
+    image: virtuosoImage,
     period: '2018 — 2021',
     tag: 'EXPRESSION / GENERATION',
     context: 'Collaboration with Dasaem Jeong, MACLab, and Seoul National University',
@@ -157,11 +161,11 @@ export default function Projects() {
       <h2 className={styles.researchHeading}>Research collaborations</h2>
       <nav className={styles.index} aria-label="Project index">
         {projects.map((p) => (
-          <a key={p.id} href={`#${p.id}`}>
+          <Link key={p.id} href={`#${p.id}`}>
             <span>{p.number}</span>
             <strong>{p.title}</strong>
             <small>{p.evidence} ↗</small>
-          </a>
+          </Link>
         ))}
       </nav>
       <div>
@@ -184,9 +188,7 @@ export default function Projects() {
                   <Image
                     src={project.image}
                     alt={project.subtitle}
-                    width={640}
-                    height={420}
-                    sizes="(max-width: 700px) 90vw, 50vw"
+                    sizes="(max-width: 820px) 90vw, (max-width: 1350px) 58vw, 28vw"
                   />
                 </div>
                 <figcaption>{project.caption}</figcaption>

@@ -3,6 +3,7 @@ import { opening, returns, staffSlot } from './staff';
 import { type createLight, frequency, wavelength } from './light';
 import { createRibbons } from './ribbons';
 import { anchor, circle, createTriangle } from './triangle';
+import { createDust } from './dust';
 import { gesture } from './gesture';
 
 const tau = 2 * Math.PI,
@@ -19,7 +20,6 @@ type Finger = {
   y: number;
   pending: boolean;
 };
-type Trail = { x: number; y: number; time: number; id: number };
 const approach = (x: number, target: number, dt: number, seconds: number) =>
   x + (target - x) * (1 - exp(-dt / seconds));
 
@@ -36,7 +36,7 @@ export function createStage(
   const ctx = canvas.getContext('2d')!;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const fingers = new Map<number, Finger>();
-  const trails: Trail[] = [];
+  const dust = createDust(ctx);
   const motif = opening.map((n) => ({ ...n, x: 0, y: 0, slot: 0 }));
   let bead = -1;
   const nodes = Array.from({ length: 9 }, () => ({ x: 0, y: 0, glow: 0 }));
@@ -63,13 +63,37 @@ export function createStage(
     settle = 0;
   let span = 0,
     center = 0;
+  const stage = canvas.parentElement!;
+  let previousLayout: { x: number; y: number; radius: number; reading: boolean } | undefined;
+  let moveStage: Animation | undefined;
   function resize() {
     span = canvas.clientWidth;
     w = surface.clientWidth;
-    center = surface.getBoundingClientRect().left + w / 2;
+    center = surface.offsetLeft + w / 2;
     h = canvas.clientHeight;
     const dpr = Math.min(devicePixelRatio, 2);
     s = Math.min(w * 0.392, h * 0.376);
+    if (!w || !span || !h) return;
+    const x = stage.offsetLeft + center;
+    const y = stage.offsetTop + canvas.offsetTop + h / 2;
+    const reading = stage.dataset.reading === 'true';
+    const prev = previousLayout;
+    if (prev && prev.reading !== reading) {
+      moveStage?.cancel();
+      hover = bead = -1;
+      dust.clear();
+      if (!reduce.matches) {
+        stage.style.transformOrigin = `${center}px ${canvas.offsetTop + h / 2}px`;
+        moveStage = stage.animate(
+          [
+            { transform: `translate(${prev.x - x}px,${prev.y - y}px) scale(${prev.radius / s})` },
+            { transform: 'none' },
+          ],
+          { duration: 900, easing: 'cubic-bezier(.24,.62,.19,1)' },
+        );
+      }
+    }
+    previousLayout = { x, y, radius: s, reading };
     canvas.width = span * dpr;
     canvas.height = h * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, center * dpr, canvas.height / 2);
@@ -216,6 +240,7 @@ export function createStage(
         k,
         105 * sin(phases[k]) + 36 * strength + 78 * pull.pressure,
         1 + 0.23 * pull.pressure,
+        phase,
       );
     }
     ribbons.finish(spectrum.bands, spectrum.lamps, still ? 1 : bloom);
@@ -306,14 +331,7 @@ export function createStage(
     };
     ctx.strokeStyle = '#dbc49f';
     ctx.lineWidth = 0.7;
-    for (let j = -2; j <= 2; j++) {
-      ctx.globalAlpha = j === 0 ? 0.32 : 0.19;
-      ctx.beginPath();
-      for (let i = 0; i <= 140; i++) {
-        ctx.lineTo((span * i) / 140 - center, y(i / 140, j));
-      }
-      ctx.stroke();
-    }
+    dust.staff(span, center, phase, y);
     const entry =
       playhead == null
         ? undefined
@@ -344,62 +362,14 @@ export function createStage(
     ctx.fill();
   }
   function drawTrails(time: number, dt: number) {
-    const decay = 1420;
-    while (trails.length && time - trails[0].time > decay) trails.shift();
-    if (!reduce.matches) {
-      // Each gesture is a new staff. Let its lines separate with age
-      // and drift upward together. Use midpoints to join sparse events.
-      let start = 0;
-      while (start < trails.length) {
-        let end = start + 1;
-        while (
-          end < trails.length &&
-          trails[end].id === trails[start].id &&
-          trails[end].time - trails[end - 1].time < 140
-        )
-          end++;
-        for (let line = -2; line <= 2; line++) {
-          let x = 0,
-            y = 0;
-          for (let i = start; i < end; i++) {
-            const p = trails[i];
-            const age = Math.max(0, (time - p.time) / decay);
-            const offset = line * 14 * sin(age * Math.PI);
-            const a = trails[Math.max(start, i - 2)],
-              b = trails[Math.min(end - 1, i + 2)];
-            const theta = Math.atan2(b.y - a.y, b.x - a.x);
-            const px = p.x - sin(theta) * offset;
-            const py = p.y + cos(theta) * offset - 48 * age * age;
-            if (i > start) {
-              ctx.globalAlpha = (line === 0 ? 0.86 : 0.48) * (1 - age) ** 1.65;
-              ctx.lineWidth = line === 0 ? 1.35 : 0.82;
-              ctx.strokeStyle = line === 0 ? '#fff5dc' : '#e7d4b9';
-              ctx.quadraticCurveTo(x, y, (x + px) / 2, (y + py) / 2);
-              if (i === end - 1) ctx.lineTo(px, py);
-              ctx.stroke();
-            }
-            ctx.beginPath();
-            ctx.moveTo(i === start ? px : (x + px) / 2, i === start ? py : (y + py) / 2);
-            x = px;
-            y = py;
-          }
-        }
-        start = end;
-      }
-    }
+    if (!reduce.matches) dust.draw(time);
     for (const finger of Array.from(fingers.values())) {
       if (finger.pending) continue;
       const { x, y } = finger,
         node = nodes[finger.slot];
-      ctx.globalAlpha = 0.68;
-      ctx.strokeStyle = '#d7f6ea';
-      ctx.lineWidth = 0.85;
-      ctx.beginPath();
       finger.fromX = approach(finger.fromX, node.x, dt, 0.082);
       finger.fromY = approach(finger.fromY, node.y, dt, 0.082);
-      ctx.moveTo(finger.fromX, finger.fromY);
-      ctx.quadraticCurveTo(x, finger.fromY, x, y);
-      ctx.stroke();
+      dust.thread(finger.fromX, finger.fromY, x, y, clock);
       dot(x, y, 3, '#fff');
     }
     ctx.globalAlpha = 1;
@@ -407,8 +377,8 @@ export function createStage(
   }
   function locate(e: PointerEvent) {
     const box = canvas.getBoundingClientRect();
-    const x = e.clientX - box.left - center,
-      y = e.clientY - box.top - h / 2;
+    const x = ((e.clientX - box.left) * span) / box.width - center,
+      y = ((e.clientY - box.top) * h) / box.height - h / 2;
     let best = Infinity,
       slot = 0;
     nodes.forEach((p, i) => {
@@ -457,12 +427,7 @@ export function createStage(
       if (dx < 7 || dx < dy) return;
       f.pending = false;
     }
-    if (!reduce.matches) {
-      if (trails.length === 0 || trails[trails.length - 1].id !== e.pointerId)
-        trails.push({ x: f.x, y: f.y, time: e.timeStamp, id: e.pointerId });
-      trails.push({ ...pt, time: e.timeStamp, id: e.pointerId });
-      if (trails.length > 144) trails.splice(0, trails.length - 144);
-    }
+    if (!reduce.matches) dust.emit(f.x, f.y, pt.x, pt.y, e.timeStamp);
     f.x = pt.x;
     f.y = pt.y;
     dirty = true;
@@ -481,7 +446,15 @@ export function createStage(
   }
   resize();
   draw(performance.now());
-  window.addEventListener('resize', resize);
+  // Resizing clears both backing stores. Repaint before the browser
+  // composites the first frame at the new size, without starting a second loop.
+  const observer = new ResizeObserver(() => {
+    resize();
+    cancelAnimationFrame(raf);
+    draw(performance.now());
+  });
+  observer.observe(canvas);
+  observer.observe(surface);
   surface.addEventListener('webglcontextlost', preventLoss);
   surface.addEventListener('webglcontextrestored', restore);
   canvas.addEventListener('pointerdown', down);
@@ -492,7 +465,8 @@ export function createStage(
   return () => {
     cancelAnimationFrame(raf);
     ribbons.dispose();
-    window.removeEventListener('resize', resize);
+    observer.disconnect();
+    moveStage?.cancel();
     surface.removeEventListener('webglcontextlost', preventLoss);
     surface.removeEventListener('webglcontextrestored', restore);
     canvas.removeEventListener('pointerdown', down);

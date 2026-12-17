@@ -47,13 +47,13 @@
 .entry details[open] summary::before { content:'−'; }
 .entry details div { border-left:1px solid var(--mint); margin-top:14px; max-width:75ch; padding-left:20px; color:var(--soft); line-height:1.7; font-size:16px; }
 .entry details p { display:flex; gap:10px 24px; flex-wrap:wrap; font-size:14px; margin-top:12px; color:var(--mint); }
-@media(max-width:1100px) {
+@media(max-width:940px),(min-width:1024px) and (max-width:1730px) {
  .toolbar { align-items:stretch; flex-direction:column-reverse; gap:14px; }
  .search { width:100%; }
  .columns b { display:none; }
  .columns time::before {content:"’";}
 }
-@media(max-width:760px) {
+@media(max-width:760px),(min-width:1024px) and (max-width:1279px) {
  .hero {grid-template-columns:1fr; gap:28px; margin-bottom:22px;}
  .columns { margin-top:4px; }
  .columns button {min-height:110px;}
@@ -64,4 +64,10 @@
  .status { margin:20px 0 28px; font-size:11px; flex-wrap:wrap; gap:12px; }
  .entry h3 {font-size:20px;}
  .authors,.venue {font-size:13px;}
+}
+@media(min-width:1280px) {
+ .hero{grid-template-columns:1.15fr 1fr;gap:3.5vw;}
+ .hero h1 {font-size:min(6.65vw,108px);}
+ .introText{font-size:18px;}
+ .columns{gap:3px;}
 }

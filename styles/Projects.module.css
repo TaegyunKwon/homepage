@@ -35,8 +35,8 @@
 .earlier h2 {font-size:32px;margin:10px 0 28px;}
 .earlierGrid h3 {font-size:22px;margin:12px 0;}
 .earlierGrid a {display:inline-block;margin-top:12px;}
-@media(min-width:900px){.figure {position:sticky;top:116px;}}
-@media(max-width:820px) {
+@media(min-width:1351px){.figure {position:sticky;top:116px;}}
+@media(max-width:820px),(min-width:1024px) and (max-width:1350px) {
  .heading,.soriIntro,.projectBody,.earlierGrid {grid-template-columns:1fr;}
  .roll {max-height:150px;}
  .index,.capabilities {grid-template-columns:1fr 1fr;gap:24px 18px;}
@@ -44,4 +44,10 @@
  .projectMeta {flex-wrap:wrap;font-size:10px;}
  .project {padding:30px 0 44px;}
  .index {margin-top:24px;}
+}
+@media(min-width:1024px) {
+ .heading,.soriIntro,.projectBody,.earlierGrid {gap:3vw;}
+ .sori{padding:2.3vw;}
+ .index,.capabilities{column-gap:1.3vw;}
+ .capabilities h3{font-size:clamp(16px,1.35vw,20px);}
 }

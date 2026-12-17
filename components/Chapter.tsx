@@ -38,7 +38,7 @@ export function Chapter({
 export function PageEnd({ href, label }: { href: string; label: string }) {
   return (
     <footer className="pageEnd">
-      <a href="#top">Back to top ↑</a>
+      <Link href="#top">Back to top ↑</Link>
       <Link href={href}>
         {label}
         <span aria-hidden="true">↗</span>

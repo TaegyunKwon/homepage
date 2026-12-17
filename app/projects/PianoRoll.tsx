@@ -4,6 +4,7 @@ import styles from '../../styles/Projects.module.css';
 export default function PianoRoll() {
   return (
     <svg
+      data-piano-roll=""
       className={styles.roll}
       viewBox="0 0 500 198"
       role="img"

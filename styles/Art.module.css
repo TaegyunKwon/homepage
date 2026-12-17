@@ -20,7 +20,7 @@
  .cover img {transition:transform .6s;}
  .grid a:hover img, .list a:hover img {transform:scale(1.04);}
 }
-@media(max-width:680px){
+@media(max-width:680px),(min-width:1024px) and (max-width:1150px){
  .toolbar {margin-top:28px;}
  .grid {grid-template-columns:1fr;gap:34px;}
  .grid a,.list a {gap:12px;}
