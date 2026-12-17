@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { TriadMark } from './Chapter';
 import { usePlayer } from './usePlayer';
 import FuguePanel from './FuguePanel';
 import { harmony } from './fugue';
@@ -25,7 +26,7 @@ function ReadingHeader() {
 }
 
 export function SiteHeader({ player }: { player: ReturnType<typeof usePlayer> }) {
-  const { status, step, start, stop } = player;
+  const { status, step, stop } = player;
   const pathname = usePathname();
   const home = pathname === '/';
   const [open, setOpen] = useState(false);
@@ -42,6 +43,7 @@ export function SiteHeader({ player }: { player: ReturnType<typeof usePlayer> })
     ready: 'Sound on',
     loading: 'Loading',
     playing: 'Sound on',
+    ended: 'Replay',
     off: home ? 'Sound off' : 'Play piano',
     blocked: 'Tap to play',
     error: 'Retry audio',
@@ -50,23 +52,7 @@ export function SiteHeader({ player }: { player: ReturnType<typeof usePlayer> })
   return (
     <header className={styles.header} data-home={home}>
       <Link className={styles.logo} href={home ? '#intro' : '/'} aria-label="Taegyun Kwon home">
-        <svg
-          viewBox="0 0 70 55"
-          width="62"
-          height="49"
-          fill="none"
-          stroke="currentColor"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path
-            strokeWidth="1.45"
-            d="M2 35 C13 30 30 7 24 6 C19 6 9 41 16 41 C24 41 46 6 42 4 C37 2 29 32 28 41 C31 32 49 15 50 21 C51 27 36 30 35 29 C49 29 48 55 68 40"
-          />
-          <path strokeWidth="1" d="M4 23 Q21 18 55 15 M11 45 Q34 36 61 34" />
-        </svg>
-        <span lang="ko">권태균</span>
+        <TriadMark />
       </Link>
       <nav aria-label="Main navigation">
         {['About', 'Publications', 'Projects', 'Art'].map((name) => (
@@ -92,7 +78,7 @@ export function SiteHeader({ player }: { player: ReturnType<typeof usePlayer> })
         <button
           className={styles.sound}
           aria-pressed={enabled}
-          onClick={() => (enabled ? stop() : start())}
+          onClick={() => (enabled ? stop() : player.listen(1))}
         >
           <span className={styles.bars} data-playing={status === 'playing'} aria-hidden="true">
             {[6, 13, 20, 10, 15, 6].map((h, i) => (

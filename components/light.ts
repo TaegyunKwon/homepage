@@ -24,16 +24,35 @@ const spectra = Array.from({ length: 12 }, (_, pitch) => {
 
 export function createLight() {
   const bands = [0, 1, 2].map(() => ({ nm: 0, r: 0, g: 0, b: 0 }));
-  function update(notes: number[], powers: number[], dt: number) {
+  const lamps = new Float32Array(12 * 3);
+  const energy = new Float32Array(12);
+  function update(
+    notes: number[],
+    powers: number[],
+    levels: Float32Array,
+    dt: number,
+    still: boolean,
+  ) {
+    const f = still || !bands[0].nm ? 1 : 1 - Math.exp(-dt / 0.62);
+    for (let pc = 0; pc < 12; pc++) {
+      const slot = notes.findIndex((n) => n % 12 === pc);
+      const power = slot < 0 ? 0.6 : powers[slot];
+      energy[pc] += (power - energy[pc]) * f;
+      const { r, g, b } = spectra[pc];
+      const intensity = energy[pc] * levels[pc];
+      lamps[pc * 3] = r * intensity;
+      lamps[pc * 3 + 1] = g * intensity;
+      lamps[pc * 3 + 2] = b * intensity;
+    }
     for (let i = 0; i < 3; i++) {
       const from = bands[i],
         to = spectra[notes[i] % 12];
-      const f = from.nm ? 1 - Math.exp(-dt / 0.42) : 1;
+
       from.nm += (to.nm - from.nm) * f;
       from.r += (to.r * powers[i] - from.r) * f;
       from.g += (to.g * powers[i] - from.g) * f;
       from.b += (to.b * powers[i] - from.b) * f;
     }
   }
-  return { bands, update };
+  return { bands, lamps, update };
 }

@@ -1,3 +1,4 @@
+import { circle } from './triangle';
 import type { createLight } from './light';
 
 type Band = ReturnType<typeof createLight>['bands'][number];
@@ -5,7 +6,7 @@ export type Point = { x: number; y: number; u: number; v: number };
 type Layer = {
   begin: (width: number, height: number, scale: number) => void;
   draw: (line: Point[], band: Band, index: number, offset: number, power: number) => void;
-  finish: (bands: Band[]) => void;
+  finish: (bands: Band[], lamps: Float32Array, bloom: number) => void;
   dispose: () => void;
 };
 
@@ -46,12 +47,35 @@ const mixLight = `#version 300 es
 precision highp float;
 uniform sampler2D mask;
 uniform mat3 spectrum;
+uniform vec2 origin[12];
+uniform vec3 lamp[12];
+uniform vec2 size;
+uniform float bloom;
 in vec2 uv;
 out vec4 result;
 void main(){
-  vec3 light=spectrum*texture(mask,uv).rgb;
+  // Fixed sources in pitch space. One broad field, a narrower penumbra
+  // and a small luminous core. Add all spectra before display mapping.
+  vec2 p=(uv-.5)*size;
+  vec3 field=vec3(0.);
+  for(int i=0;i<12;i++){
+    vec2 d=(p-origin[i])/bloom;
+    float r2=dot(d,d);
+    // Derive all three Gaussian widths from one exponential per pitch.
+    float wide=exp2(-4.4*r2);
+    float mid=wide*wide;
+    mid*=mid;
+    mid*=mid;
+    float core=mid*mid*mid;
+    core*=core;
+    core*=core;
+    float glow=.037*wide+.078*mid+.21*core;
+    field+=lamp[i]*glow;
+  }
+  vec3 threads=texture(mask,uv).rgb;
+  vec3 light=.62*spectrum*threads+field*(1.+2.2*dot(threads,vec3(1.)));
   float white=max(light.r,max(light.g,light.b));
-  vec3 rgb=max(vec3(0.),mix(light,vec3(white),.69)/(1.2353+white));
+  vec3 rgb=max(vec3(0.),mix(light,vec3(white),.63)/(1.2353+white));
   vec3 color=mix(12.92*rgb,1.055*pow(rgb,vec3(1./2.4))-.055,step(.0031308,rgb));
   result=vec4(color,max(color.r,max(color.g,color.b)));
 }`;
@@ -78,7 +102,15 @@ function accelerated(gl: WebGL2RenderingContext, count: number): Layer {
     output = program(screen, mixLight);
   const channel = gl.getUniformLocation(layer, 'channel'),
     wave = gl.getUniformLocation(layer, 'wave'),
-    colors = gl.getUniformLocation(output, 'spectrum');
+    colors = gl.getUniformLocation(output, 'spectrum'),
+    lights = gl.getUniformLocation(output, 'lamp[0]'),
+    size = gl.getUniformLocation(output, 'size'),
+    spread = gl.getUniformLocation(output, 'bloom');
+  gl.useProgram(output);
+  gl.uniform2fv(
+    gl.getUniformLocation(output, 'origin[0]'),
+    circle.flatMap(({ x, y }) => [x, y]),
+  );
   // Subdivide across the ribbon to prevent diagonal sawteeth when the
   // two edges twist past each other. Reuse a single static index buffer.
   const columns = 13;
@@ -110,9 +142,11 @@ function accelerated(gl: WebGL2RenderingContext, count: number): Layer {
   let w = 0,
     h = 0,
     sx = 0,
-    sy = 0;
+    sy = 0,
+    scale = 1;
   return {
-    begin(width, height) {
+    begin(width, height, radius) {
+      scale = radius;
       sx = 2 / width;
       sy = -2 / height;
       gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
@@ -147,10 +181,13 @@ function accelerated(gl: WebGL2RenderingContext, count: number): Layer {
       gl.uniform2f(wave, band.nm, offset);
       gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0);
     },
-    finish(bands) {
+    finish(bands, lamps, bloom) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.disable(gl.BLEND);
       gl.useProgram(output);
+      gl.uniform2f(size, 2 / (sx * scale), 2 / (sy * scale));
+      gl.uniform3fv(lights, lamps);
+      gl.uniform1f(spread, bloom);
       gl.uniformMatrix3fv(
         colors,
         false,
@@ -171,8 +208,10 @@ function accelerated(gl: WebGL2RenderingContext, count: number): Layer {
 
 // Lower-resolution fringe sampling for devices without WebGL 2.
 function flat(ctx: CanvasRenderingContext2D): Layer {
+  let radius = 0;
   return {
-    begin(w, h) {
+    begin(w, h, scale) {
+      radius = scale;
       const d = ctx.canvas.width / w;
       ctx.setTransform(d, 0, 0, d, ctx.canvas.width / 2, ctx.canvas.height / 2);
       ctx.clearRect(-w, -h, 2 * w, 2 * h);
@@ -194,7 +233,35 @@ function flat(ctx: CanvasRenderingContext2D): Layer {
         ctx.stroke();
       }
     },
-    finish() {},
+    finish(_, lamps, bloom) {
+      const reach = radius * bloom;
+      if (!reach) return;
+      circle.forEach((point, i) => {
+        const start = i * 3;
+        const channels = lamps.subarray(start, start + 3);
+        const peak = Math.max(channels[0], channels[1], channels[2]);
+        if (peak < 0.0001) return;
+        const rgb = Array.from(channels, (c) => Math.round(255 * (0.62 + (0.38 * c) / peak))).join(
+          ',',
+        );
+        const x = point.x * radius,
+          y = point.y * radius;
+        const light = ctx.createRadialGradient(x, y, 0, x, y, reach);
+        for (const [r, a] of [
+          [0, 0.63],
+          [0.055, 0.36],
+          [0.2, 0.17],
+          [0.5, 0.074],
+          [1, 0],
+        ]) {
+          light.addColorStop(r, 'rgba(' + rgb + ',' + a + ')');
+        }
+        ctx.globalAlpha = Math.min(1, Math.sqrt(peak));
+        ctx.fillStyle = light;
+        ctx.fillRect(x - reach, y - reach, reach * 2, reach * 2);
+      });
+      ctx.globalAlpha = 1;
+    },
     dispose() {},
   };
 }

@@ -5,9 +5,17 @@ export function pointOnCircle(pitch: number, radius: number) {
   return { x: radius * Math.sin(a), y: -radius * Math.cos(a) };
 }
 
+export const anchor = 0.46;
+export const circle = Array.from({ length: 12 }, (_, pc) => pointOnCircle(pc, anchor));
+
 const distance = (from: number, to: number) => to - from - 12 * Math.round((to - from) / 12);
 export function createTriangle(pcs: number[]) {
-  const vertices = pcs.map((pc) => ({ pc, position: pc, goal: pc, speed: 0 }));
+  // The three fabric folds have permanent bearings. Only their spectra
+  // change. The 12 light sources and every chord outline are stationary.
+  const vertices = pcs.map((pc) => ({ pc, bearing: pitchAngle(pc) }));
+  const layers = [{ pcs, level: 1, drive: 1 }];
+  const levels = new Float32Array(12);
+  let current = layers[0];
   function retune(next: number[]) {
     // Preserve cyclic order around the circle. Prefer common tones, then
     // minimise total travel. Each optical band keeps its own history.
@@ -26,20 +34,31 @@ export function createTriangle(pcs: number[]) {
     }
     vertices.forEach((v, i) => {
       const pc = next[(i + rotation) % 3];
-      v.goal += distance(v.goal, pc);
       v.pc = pc;
     });
+    const existing = layers.find((layer) => layer.pcs[0] === next[0] && layer.pcs[1] === next[1]);
+    current = existing ?? { pcs: next, level: 0, drive: 0 };
+    if (!existing) layers.push(current);
   }
   function update(dt: number, still: boolean) {
-    // Analytic critically damped spring. Preserve velocity on a new chord.
-    const rate = 11,
-      decay = Math.exp(-rate * dt);
-    for (const v of vertices) {
-      const x = v.position - v.goal;
-      const a = v.speed + rate * x;
-      v.position = v.goal + (still ? 0 : (x + a * dt) * decay);
-      v.speed = still ? 0 : (v.speed - rate * a * dt) * decay;
+    // Two cascaded exponential filters, integrated exactly. Existing light
+    // persists through a fast succession of chords. Weights sum to one,
+    // so a shared pitch doesn't dip when the other two change.
+    const t = dt / 0.245;
+    const decay = Math.exp(-t);
+    levels.fill(0);
+    for (let i = layers.length - 1; i >= 0; i--) {
+      const layer = layers[i],
+        target = Number(layer === current);
+      const delta = layer.drive - target;
+      layer.level = still ? target : target + (layer.level - target + t * delta) * decay;
+      layer.drive = still ? target : target + delta * decay;
+      if (!target && layer.level < 0.0001 && layer.drive < 0.0001) {
+        layers.splice(i, 1);
+        continue;
+      }
+      for (const pc of layer.pcs) levels[pc] += layer.level;
     }
   }
-  return { vertices, retune, update };
+  return { vertices, layers, levels, retune, update };
 }

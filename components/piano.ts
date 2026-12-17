@@ -15,6 +15,7 @@ export function createPiano(
   onStep: (step: number) => void,
   reset?: () => void,
   prepared = preparePiano(),
+  onEnd?: () => void,
 ) {
   const { ctx, main, room } = prepared;
   const felt = ctx.createBiquadFilter();
@@ -40,10 +41,13 @@ export function createPiano(
   limiter.connect(meter);
   const bins = new Float32Array(meter.frequencyBinCount);
   const binHz = ctx.sampleRate / meter.fftSize;
-  const partials = Array.from({ length: Math.min(bins.length, Math.floor(2100 / binHz)) }, (_, i) => {
-    if (i * binHz < 72) return -1;
-    return Math.round(69 + 12 * Math.log2((i * binHz) / 440)) % 12;
-  });
+  const partials = Array.from(
+    { length: Math.min(bins.length, Math.floor(2100 / binHz)) },
+    (_, i) => {
+      if (i * binHz < 72) return -1;
+      return Math.round(69 + 12 * Math.log2((i * binHz) / 440)) % 12;
+    },
+  );
   const power = new Float32Array(12);
   function spectrum() {
     meter.getFloatFrequencyData(bins);
@@ -75,8 +79,8 @@ export function createPiano(
   let period = eighth;
   let active = false,
     disposed = false,
-    expressive = false,
-    followsScroll = true;
+    expressive = true,
+    followsScroll = false;
   let pendingSlot: number | undefined;
   const plucks = new Map<GainNode, number>();
   // Time a long pedal's release against the score even if tempo changes while it rings.
@@ -95,7 +99,14 @@ export function createPiano(
     lights.add(id);
   }
 
-  function play(key: number, when: number, level: number, seconds: number, part = 3, endStep?: number) {
+  function play(
+    key: number,
+    when: number,
+    level: number,
+    seconds: number,
+    part = 3,
+    endStep?: number,
+  ) {
     const root = key === 45 ? 45 : Math.max(36, Math.min(90, Math.round(key / 6) * 6));
     const voice = ctx.createBufferSource();
     voice.buffer = samples.get(root)!;
@@ -148,6 +159,10 @@ export function createPiano(
   function jump(target: number) {
     step = target;
     if (!active) return;
+    // A seek can start a new performance after the last chord has decayed.
+    if (!timer) timer = window.setInterval(tick, 24);
+    previousTime = ctx.currentTime;
+    lift = speed = 0;
     reset?.();
     const now = ctx.currentTime;
     lights.forEach((id) => clearTimeout(id));
@@ -177,18 +192,28 @@ export function createPiano(
 
   function tick() {
     if (!active) return;
+    // Keep the instrument and its reverb alive for free play. Stop only
+    // the score clock, after the last eighth has actually sounded.
+    if (step === length) {
+      if (ctx.currentTime >= next) {
+        window.clearInterval(timer);
+        timer = 0;
+        onEnd?.();
+      }
+      return;
+    }
     // Integrate distance in viewport units. A flick, trackpad and wheel use
     // the same time constants, independent of their event frequency.
     const dt = Math.max(0, ctx.currentTime - previousTime);
     previousTime = ctx.currentTime;
     speed *= Math.exp(-dt / 0.32);
     const target = Math.tanh(speed / 1.15);
-    lift += (target - lift) * (1 - Math.exp(-dt / (target > lift ? 0.32 : 0.88)));
+    lift += (target - lift) * (1 - Math.exp(-dt / (target > lift ? 0.75 : 1.6)));
 
     next = Math.max(next, ctx.currentTime + 0.006);
     while (next < ctx.currentTime + 0.085) {
       const current = step;
-      const interval = (eighth * (expressive ? stretch[current] : 1)) / (1 + 0.2 * lift);
+      const interval = (eighth * (expressive ? stretch[current] : 1)) / (1 + 0.06 * lift);
       period = interval;
       boundary = { before: boundary.after, after: current, time: next };
       holds.forEach((end, gain) => {
@@ -203,10 +228,7 @@ export function createPiano(
         play(n.pitch, next, n.level * gain, n.duration * interval, n.part, n.step + n.duration);
       }
       next += interval;
-      if (++step === length) {
-        step = 0;
-        next += 1.5;
-      }
+      if (++step === length) break;
     }
   }
 
@@ -224,11 +246,9 @@ export function createPiano(
       await Promise.all([ctx.resume(), ready]);
       if (disposed || active) return;
       active = true;
-      previousTime = ctx.currentTime;
       jump(step);
       if (pendingSlot != null) pluck(pendingSlot);
       tick();
-      timer = window.setInterval(tick, 24);
     },
     move(distance: number) {
       if (active && followsScroll) speed = Math.min(3.5, speed + distance / 0.32);
@@ -240,7 +260,11 @@ export function createPiano(
     },
     focus(part: number | null) {
       channels.forEach((bus, i) =>
-        bus.gain.setTargetAtTime(part === null || part === i || i === 3 ? 1 : 0.16, ctx.currentTime, 0.03),
+        bus.gain.setTargetAtTime(
+          part === null || part === i || i === 3 ? 1 : 0.16,
+          ctx.currentTime,
+          0.03,
+        ),
       );
     },
     // Continuous eighth-note phase for the visual pickup, including lookahead.
@@ -248,7 +272,6 @@ export function createPiano(
       if (!active) return undefined;
       const relative = (ctx.currentTime - boundary.time) / period;
       if (relative < 0 && boundary.after === boundary.before) return boundary.after;
-      if (relative < 0 && boundary.after === 0) return length;
       return boundary.after + Math.min(1, relative);
     },
     spectrum,

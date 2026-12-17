@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { defaultReverb } from './room';
 import { createPiano, preparePiano } from './piano';
-type Sound = 'ready' | 'loading' | 'blocked' | 'playing' | 'off' | 'error';
+type Sound = 'ready' | 'loading' | 'blocked' | 'playing' | 'ended' | 'off' | 'error';
 
 export function usePlayer(
   initial: 'ready' | 'off',
@@ -9,14 +9,13 @@ export function usePlayer(
   reset?: () => void,
 ) {
   const [step, setStep] = useState(0);
-  const [follow, setFollow] = useState(true);
+  const [follow, setFollow] = useState(false);
   const [focus, setFocus] = useState<number | null>(null);
   const focusedPart = useRef<number | null>(null);
-  const phrasing = useRef(false);
-  const mode = useRef(true);
+  const phrasing = useRef(true);
+  const mode = useRef(false);
   const prepared = useRef<ReturnType<typeof preparePiano>>();
   const piano = useRef<ReturnType<typeof createPiano>>();
-  const progress = useRef(0);
   const sound = useRef<Sound>(initial);
   const reverb = useRef(defaultReverb);
   const volume = useRef(0.65);
@@ -38,14 +37,19 @@ export function usePlayer(
   const start = useCallback(
     (slot?: number, target?: number) => {
       if (piano.current) {
-        if (sound.current === 'blocked') void piano.current.resume().catch(stop);
-        if (target != null) piano.current.seek(target);
+        if (piano.current.blocked()) void piano.current.resume().catch(stop);
+        if (target != null) {
+          piano.current.seek(target);
+          if (sound.current === 'ended') change('playing');
+        }
         if (slot != null) piano.current.manual(slot);
         return;
       }
       change('loading');
       try {
-        const instrument = createPiano(onNote, setStep, reset, prepared.current);
+        const instrument = createPiano(onNote, setStep, reset, prepared.current, () => {
+          if (piano.current === instrument) change('ended');
+        });
         prepared.current = undefined;
         instrument.reverb(reverb.current);
         instrument.phrase(phrasing.current);
@@ -102,7 +106,7 @@ export function usePlayer(
     }
     window.addEventListener('scroll', scroll, { passive: true });
     function visibility() {
-      if (document.hidden && piano.current) stop();
+      if (document.hidden && piano.current && sound.current !== 'ended') stop();
     }
     document.addEventListener('visibilitychange', visibility);
     return () => {
@@ -135,7 +139,6 @@ export function usePlayer(
     phrasing,
     listen,
     piano,
-    progress,
     sound,
     volume,
     reverb,

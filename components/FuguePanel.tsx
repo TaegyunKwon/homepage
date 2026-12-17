@@ -9,6 +9,15 @@ function point(i: number, r: number) {
   return [60 + x, 60 + y].map((x) => Number(x.toFixed(3)));
 }
 
+// Keep each outline at its pitch coordinates even during a transition.
+// The labels and sounding rings still report the current beat immediately.
+const outlines = Array.from({ length: 12 }, (_, root) =>
+  [3, 4].map((third) => {
+    const pcs = [root, (root + third) % 12, (root + 7) % 12];
+    return { key: pcs.join(','), points: pcs.map((i) => point(i, 39).join(',')).join(' ') };
+  }),
+).flat();
+
 export default function FuguePanel({
   player,
   close,
@@ -35,12 +44,16 @@ export default function FuguePanel({
       <div className={styles.diagram}>
         <svg viewBox="0 0 120 120" aria-hidden="true">
           <circle cx="60" cy="60" r="39" fill="none" stroke="#fff3" />
-          <polygon
-            points={pcs.map((i) => point(i, 39).join(',')).join(' ')}
-            stroke="var(--mint)"
-            fill="#72fabb17"
-            strokeWidth="1.25"
-          />
+          {outlines.map(({ key, points }) => (
+            <polygon
+              key={key}
+              points={points}
+              opacity={key === pcs.join(',') ? 1 : 0}
+              stroke="var(--mint)"
+              fill="#eed6ad17"
+              strokeWidth="1.25"
+            />
+          ))}
           {Array.from({ length: 12 }, (_, i) => {
             const [cx, cy] = point(i, 39),
               [x, y] = point(i, 53);
@@ -82,7 +95,9 @@ export default function FuguePanel({
         ))}
       </div>
       <div className={styles.transport}>
-        <button onClick={() => (playing ? stop() : listen(bar))}>{playing ? 'Stop' : 'Play'}</button>
+        <button onClick={() => (playing ? stop() : listen(status === 'ended' ? 1 : bar))}>
+          {playing ? 'Stop' : status === 'ended' ? 'Replay' : 'Play'}
+        </button>
         <input
           aria-label="Measure"
           type="range"
@@ -110,7 +125,11 @@ export default function FuguePanel({
       <p className={styles.note}>{entry.text}</p>
       <div className={styles.options}>
         <label className={styles.follow}>
-          <input type="checkbox" checked={follow} onChange={(e) => toggleFollow(e.target.checked)} />
+          <input
+            type="checkbox"
+            checked={follow}
+            onChange={(e) => toggleFollow(e.target.checked)}
+          />
           Follow scroll tempo
         </label>
         <label

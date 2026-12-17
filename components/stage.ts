@@ -2,13 +2,12 @@ import { harmony } from './fugue';
 import { opening, returns, staffSlot } from './staff';
 import { createLight, frequency, wavelength } from './light';
 import { createRibbons } from './ribbons';
-import { createTriangle, pitchAngle, pointOnCircle } from './triangle';
+import { anchor, circle, createTriangle } from './triangle';
 import { gesture } from './gesture';
 
 const tau = 2 * Math.PI,
   samples = 288;
 const { sin, cos, exp } = Math;
-const anchor = 0.46;
 const slots = [-27, 0, 27];
 export type Strike = { start: number; until: number; part: number };
 type Finger = {
@@ -27,7 +26,6 @@ const approach = (x: number, target: number, dt: number, seconds: number) =>
 export function createStage(
   surface: HTMLCanvasElement,
   canvas: HTMLCanvasElement,
-  progress: { current: number },
   measure: { current: number },
   strikes: Map<number, Strike>,
   pluck: (slot: number) => void,
@@ -57,14 +55,11 @@ export function createStage(
     s = 0,
     previous = -1,
     clock = 0,
-    scene = progress.current,
-    scroll = scene;
+    arch = 0;
   let hover = -1,
     raf = 0,
     dirty = true,
-    last = -1,
     hadStrikes = false,
-    pace = 1,
     settle = 0;
   let span = 0,
     center = 0;
@@ -93,18 +88,9 @@ export function createStage(
   function draw(time: number) {
     raf = requestAnimationFrame(draw);
     const still = reduce.matches;
-    if (
-      still &&
-      !dirty &&
-      last === progress.current &&
-      step === measure.current &&
-      !hadStrikes &&
-      !strikes.size
-    )
-      return;
+    if (still && !dirty && step === measure.current && !hadStrikes && !strikes.size) return;
     const dt = previous < 0 ? 0 : Math.max(0, Math.min((time - previous) / 1000, 0.05));
     previous = time;
-    last = progress.current;
     dirty = false;
     hadStrikes = !!strikes.size;
     if (step !== measure.current) {
@@ -117,14 +103,14 @@ export function createStage(
     const playhead = position();
     const breath = gesture(playhead);
     settle = approach(settle, breath.settle, dt, 0.65);
-    pace = approach(pace, fingers.size ? 0.16 : hover >= 0 ? 0.52 : 1, dt, 0.48);
-    if (!still) clock += dt * pace * (1 - 0.8 * settle);
-    // Two stages ease a wheel impulse without driving the page itself.
-    scroll = still ? last : approach(scroll, last, dt, 0.32);
-    scene = still ? scroll : approach(scene, scroll, dt, 0.52);
-    const phase = clock * 0.145;
-    const sway = phase * 0.51 + scene * 0.87;
-    const lift = still ? 0 : breath.arch * 0.052 - settle * 0.092;
+    // Every fold and gradient shares the same slow breath. Page navigation
+    // and pointer motion never accelerate the field or change its bearing.
+    if (!still) clock += dt;
+    arch = approach(arch, breath.arch, dt, 0.48);
+    const phase = clock * 0.135;
+    const sway = 0.5 * sin(phase * 0.83);
+    const lift = still ? 0 : arch * 0.034 - settle * 0.046;
+    const bloom = 1 + 0.082 * sin(phase * 2) + lift + 0.028 * breath.pickup;
     const audio = readSpectrum();
     const flashes = Array(9).fill(0);
     for (const [pitch, strike] of Array.from(strikes)) {
@@ -146,21 +132,20 @@ export function createStage(
       notes[k] = chord.notes[slot];
       const energy = Math.max(nodes[slot].glow, nodes[slot + 3].glow, nodes[slot + 6].glow);
       resonance[k] = approach(resonance[k], energy, dt, 0.42);
-      if (!still) phases[k] += (dt * pace * 0.238 * frequency(notes[k])) / 146.83;
+      phases[k] = phase + 0.28 * sin(phase + (k * tau) / 3);
       powers[k] = 0.6 + 0.1 * resonance[k] + Math.log1p(34000 * (audio?.[pc] ?? 0)) * 0.19;
     }
-    spectrum.update(notes, powers, dt);
+    spectrum.update(notes, powers, triangle.levels, dt, still);
     ctx.clearRect(-center, -h / 2, span, h);
     drawSubject(phase, still ? undefined : playhead);
     ribbons.begin(w, h, s);
-    const corners = triangle.vertices.map((v) => pointOnCircle(v.position, anchor * s));
     for (let k = 0; k < 3; k++) {
       const corner = triangle.vertices[k];
       const slot = chord.notes.indexOf(notes[k]);
-      const a = pitchAngle(corner.position);
+      const a = corner.bearing;
       const shift = (k * tau) / 3;
       const strength = resonance[k];
-      const pickup = still ? 0 : breath.pickup * (breath.pitch === corner.pc ? 0.075 : 0.031);
+      const pickup = still ? 0 : breath.pickup * (breath.pitch === corner.pc ? 0.025 : 0.012);
       const pull = pulls[k];
       const finger = Array.from(fingers.values()).find((f) => !f.pending && f.slot % 3 === slot);
       if (finger) {
@@ -184,22 +169,25 @@ export function createStage(
       for (let j = 0; j < samples; j++) {
         const t = (tau * j) / samples;
         const free = 1 - ((1 + cos(t)) / 2) ** 2;
-        const q = 3 * t + phases[k] * 0.72;
-        // The middle octave is pinned to the exact pitch-circle coordinates.
-        // The rest of the ribbon breathes around that fixed point.
+        const q = 3 * t + 0.57 * sin(phases[k]);
+        // Sway about a resting shape, without circulating around the ring.
         const radius =
           anchor +
           0.14 * (1 - cos(2 * t)) +
           0.082 * sin(3 * t) * bend +
           free *
-            (0.16 * cos(q) + 0.122 * sin(t + phase + shift) + lift + pickup + 0.025 * strength);
+            (0.16 * cos(q) +
+              0.122 * sin(t + 0.78 * sin(phase) + shift) +
+              lift +
+              pickup +
+              0.025 * strength);
         const theta = a + t + 0.26 * sin(2 * t) * sin(phase + shift) + free * 0.32 * bend;
         const warp = free * 0.29 * sin(2 * t + shift + sway + 0.9);
         const x = radius * sin(theta) + warp - 0.19 * sin(t) * cos(shift + phase);
         const y = -radius * cos(theta) - 0.74 * warp + 0.14 * sin(t) * sin(shift + phase);
-        const twist = theta + 0.85 * sin(t * 2 + phase + shift);
+        const twist = theta + 0.85 * sin(t * 2 + 0.7 * sin(phase) + shift);
         const width =
-          (0.22 + 0.255 * free + 0.09 * cos(3 * t + phase)) *
+          (0.22 + 0.255 * free + 0.09 * cos(3 * t + 0.58 * sin(phase))) *
           (1 + lift + 2 * pickup + strength * 0.1);
         const v = line[j];
         v.x = s * x;
@@ -207,8 +195,9 @@ export function createStage(
         for (let octave = 0; octave < 3; octave++) {
           if (j !== (slots[octave] + samples) % samples) continue;
           const node = nodes[slot + 3 * octave];
-          node.x = v.x;
-          node.y = v.y;
+          // A new note is playable immediately, even as its light fades in.
+          node.x = octave === 1 ? circle[corner.pc].x * s : v.x;
+          node.y = octave === 1 ? circle[corner.pc].y * s : v.y;
         }
         if (!still) {
           const weight = exp(-8 * (1 - cos(t - pull.at)));
@@ -226,31 +215,36 @@ export function createStage(
         1 + 0.23 * pull.pressure,
       );
     }
-    ribbons.finish(spectrum.bands);
+    ribbons.finish(spectrum.bands, spectrum.lamps, still ? 1 : bloom);
     // The fine structure stays readable through the optical interference.
     ctx.lineWidth = 0.85;
     ctx.strokeStyle = 'rgba(217,241,231,.12)';
     ctx.beginPath();
     ctx.arc(0, 0, s * anchor, 0, tau);
     ctx.stroke();
-    for (let i = 0; i < 12; i++) {
-      const v = pointOnCircle(i, s * anchor);
-      dot(v.x, v.y, 1.2, '#c8e3db66');
+    for (const { pcs, level } of triangle.layers) {
+      ctx.globalAlpha = level;
+      ctx.beginPath();
+      for (const pc of pcs) ctx.lineTo(circle[pc].x * s, circle[pc].y * s);
+      ctx.closePath();
+      ctx.strokeStyle = 'rgba(244,234,215,.37)';
+      ctx.stroke();
     }
-    ctx.beginPath();
-    for (const v of corners) ctx.lineTo(v.x, v.y);
-    ctx.closePath();
-    ctx.fillStyle = 'rgba(189,235,217,.021)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(213,242,230,.45)';
-    ctx.stroke();
+    for (let pc = 0; pc < 12; pc++) {
+      const { x, y } = circle[pc];
+      const level = triangle.levels[pc];
+      ctx.globalAlpha = 0.34 + 0.48 * level;
+      dot(x * s, y * s, 1.15 + level * 2.1, '#fff5dc');
+    }
+    ctx.globalAlpha = 1;
     drawTrails(time, dt);
     for (let i = 0; i < nodes.length; i++) {
       const { x, y, glow } = nodes[i];
       const middle = i >= 3 && i < 6,
         selected = i === hover;
       const playing = middle ? Math.max(glow, nodes[i - 3].glow, nodes[i + 3].glow) : glow;
-      ctx.globalAlpha = selected ? 1 : (middle ? 0.75 : 0.41) + playing * 0.23;
+      const visibility = middle ? triangle.levels[chord.notes[i] % 12] : 1;
+      ctx.globalAlpha = selected ? 1 : visibility * ((middle ? 0.48 : 0.41) + playing * 0.23);
       if (middle || selected || playing > 0.05) {
         const radius = 14 + 16 * playing;
         const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
@@ -263,7 +257,7 @@ export function createStage(
       dot(x, y, (middle ? 3.25 : 2) + playing * 0.95, '#fff9e9');
       if (selected || playing > 0.02) {
         ctx.strokeStyle = '#d7efe8';
-        ctx.globalAlpha = selected ? 0.63 : playing * 0.47;
+        ctx.globalAlpha = selected ? 0.63 : visibility * playing * 0.47;
         ctx.beginPath();
         ctx.arc(x, y, (selected ? 9 : 6) + playing * 2, 0, tau);
         ctx.stroke();

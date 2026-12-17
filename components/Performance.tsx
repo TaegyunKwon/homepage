@@ -20,7 +20,7 @@ export default function Performance({ names }: { names: string[] }) {
     strikes.current.set(note, { part, start, until: start + seconds * 1000 });
   }, []);
   const player = usePlayer('ready', onNote, reset);
-  const { progress, piano, sound, start, stop, step } = player;
+  const { piano, sound, start, stop, step } = player;
   useEffect(() => {
     measure.current = step;
   }, [step]);
@@ -28,7 +28,6 @@ export default function Performance({ names }: { names: string[] }) {
     const dispose = createStage(
       surface.current!,
       canvas.current!,
-      progress,
       measure,
       strikes.current,
       start,
@@ -39,7 +38,6 @@ export default function Performance({ names }: { names: string[] }) {
     function update() {
       const height = Math.max(1, sections[1].offsetTop - sections[0].offsetTop);
       const p = Math.max(0, Math.min(sections.length - 1, window.scrollY / height));
-      progress.current = p;
       setChapter(Math.round(p));
       sections.forEach((item, i) => {
         item.style.setProperty('--fade', Math.round(p) === i ? '1' : '0');
@@ -89,7 +87,7 @@ export default function Performance({ names }: { names: string[] }) {
       window.removeEventListener('touchend', unlock);
       window.removeEventListener('touchmove', gesture);
     };
-  }, [start, stop, piano, progress, sound]);
+  }, [start, stop, piano, sound]);
 
   const next = (chapter + 1) % names.length;
   return (
@@ -117,7 +115,7 @@ export default function Performance({ names }: { names: string[] }) {
           className={styles.scroll}
           href={'#' + names[next].toLowerCase()}
           onClick={() => {
-            if (sound.current !== 'off') start();
+            if (sound.current === 'ready' || sound.current === 'blocked') start();
           }}
         >
           <svg
@@ -131,12 +129,16 @@ export default function Performance({ names }: { names: string[] }) {
           >
             <path d="M6.5 1V38M1 31L6.5 38L12 31" />
           </svg>
-          {!next ? 'Back to top' : chapter ? names[next] : 'Scroll to play'}
+          {!next
+            ? 'Back to top'
+            : chapter || player.status === 'ended'
+              ? names[next]
+              : 'Scroll to play'}
         </a>
         <div className={styles.prompt}>
           <span>{harmony(step).labels.join(' · ')}</span>
           <i />
-          Drag to play along
+          {player.status === 'ended' ? 'Free play' : 'Drag to play along'}
         </div>
         <div className={styles.count} aria-label={`Section ${chapter + 1} of ${names.length}`}>
           {names.map((name, i) => (
