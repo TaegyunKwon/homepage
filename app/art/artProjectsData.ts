@@ -37,7 +37,7 @@ export interface Media {
         {src: "/images/art/X-Space10.webp", width: 1200, height: 818, alt: "A page from the X-Space concert program"}
       ],
       shortdescription: "X-Space is an interdisciplinary project that combines AI technology with artistic concert.",
-      description: "X-Space is an interdisciplinary project that combines cutting-edge technology with artistic concert. Our team, MACLAB, developed a concert with four pieces utilizing real-time piano transcription and score following. We premiered a piece 'Dialogue in Resonance' by Hayoun Bang, specially written for integrating real-time piano transcription. The last piece 'Dance Macabre' utilized online DTW algorithm, enabled human-AI duet that can be synchronized in very precise (<30ms) timing.",
+      description: "At MACLAB, we built a four-piece concert around real-time piano transcription and score following. We premiered Hayoun Bang’s Dialogue in Resonance, in which a computer listens to the pianist and answers on a second piano. In the final duet, Dance Macabre, we used online dynamic time warping to keep the AI part within 30 milliseconds of the human player.",
       detailedRole: "I directed the music, visuals, and AI interaction for the concert and contributed to the technical creation of Dialogue in Resonance.",
       media: [
         { type: 'news', title: '대전예당, 과학기술·공연예술 결합한 공연 실험실 X-Space 개최', url: 'https://www.yna.co.kr/view/AKR20240926071500063' },
@@ -55,7 +55,7 @@ export interface Media {
         {src: "/images/art/신체비전3.webp", width: 900, height: 900, alt: "Figures moving through a light-filled room"}
       ],
       shortdescription: "Contemporary Choreography, with technology.",
-      description: "신체비전 is a Contemporary Choreography project directed by Kang Yoo-seop. We built a triple pendulum, which offers non-expectable motion for dancers. The choreography was inspired and composed following the motion of the pendulum.",
+      description: "For this choreography by Kang Yoo-seop, we built a triple pendulum. The dancers drew their movements from its unpredictable swings.",
       detailedRole: "I helped design and build the triple pendulum and developed the simulation that connected its motion to the choreography.",
       media: [
           { type: 'news', title: '네오아트프로젝트 강요섭안무가 신작 신체비전', url: 'https://www.baccro.com/news/articleView.html?idxno=51143'},
@@ -72,7 +72,7 @@ export interface Media {
         {src: "/images/art/Con-amore.webp", width: 1090, height: 900, alt: "A flutist onstage with a live video feed above"}
       ],
       shortdescription: "20th anniversary of Daejeon Art Center. We performed an AI piano piece with Flutist Jasmin Choi.",
-      description: "Con Amore is a concert celebrating the 20th anniversary of Daejeon Art Center. We applied gesture recognition and cue triggering system to AI piano performance. It was performed with Flutist Jasmin Choi.",
+      description: "Flutist Jasmin Choi cued an AI piano with a gesture in this concert celebrating the 20th anniversary of Daejeon Art Center.",
       detailedRole: "I contributed to the gesture cue system that let flutist Jasmin Choi signal the AI piano, and helped run it in performance.",
       media: [
           { type: 'news', title: '미래세대 위한 예술의 메카 대전을 기대하세요', url: 'https://www.daejonilbo.com/news/articleView.html?idxno=2091079'},
@@ -94,7 +94,7 @@ export interface Media {
         {src: "/images/art/AAE6.webp", width: 675, height: 900, alt: "The technical crew at their monitors"}
       ],
       shortdescription: "All About Errors is an interactive performance that explores the interdisciplinary creation involving music, motion, and AI.",
-      description: "All About Errors is an interactive performance that explores the interdisciplinary creation involving music, motion, and AI.",
+      description: "In this performance, the dancers’ movements shaped the piano music as they moved across the stage.",
       detailedRole: "I directed the music and developed the AI piano system that linked the music to the dancers’ movements in real time.",
       media: [
           { type: 'link', title: 'Neo Harmonics', url: 'https://www.instagram.com/neo_harmonics/'}
@@ -111,7 +111,7 @@ export interface Media {
         {src: "/images/art/이노베이트2022-2.webp", width: 1200, height: 683, alt: "A singer and piano in front of a projected keyboard"}
       ],
       shortdescription: "Inovate Korea is a concert that showcases the latest technologies in music and art.", 
-      description: "Inovate Korea is a concert that showcases the latest technologies in music and art. We introduced interactive AI piano performance, and AI-generated expressive accompaniment.",
+      description: "We presented an interactive piano performance with soprano Sumi Jo and used AI to generate expressive accompaniment.",
       detailedRole: "I helped plan the performance with soprano Sumi Jo and developed the interactive AI piano accompaniment.",
       media: [
           { type: 'news', title: '세계 최초 놀라운 광경…천하의 조수미 "AI 아바타와 무대 나도 떨려"', url: 'https://biz.heraldcorp.com/view.php?ud=20230628000050'}
@@ -127,7 +127,7 @@ export interface Media {
         {src: "/images/art/하이든아벤트.webp", width: 1200, height: 775, alt: "A lit piano beneath a projection in a dark hall"}
       ],
       shortdescription: "Haydn Avent is a concert involving AI piano performances",
-      description: "Haydn Avent is a concert that features AI piano performances. We played three pieces, utilizing automatic transcription (Re-performance of Kun-woo Paik's Beethoven Sonata) and alignment technology.",
+      description: "We used transcription and score alignment across three pieces. In one, a player piano recreated Kun-woo Paik’s performance of a Beethoven sonata.",
       detailedRole: "I directed the technical work on piano transcription and alignment for the concert.",
       media: [
           { type: 'news', title: '대전예술의전당, 스프링페스티벌 "하이든 아벤트" 공연', url: 'https://www.news1.kr/local/daejeon-chungnam/4648413'},
@@ -143,7 +143,7 @@ export interface Media {
         {src: "/images/art/imakaist.webp", width: 640, height: 360, alt: "Sheet music projected across the concert stage"}
       ],
       shortdescription: "AI piano performance with Soprano Sumi Jo.",
-      description: "AI piano performance with Soprano Sumi Jo.",
+      description: "Soprano Sumi Jo performed with an AI piano at KAIST Auditorium.",
       detailedRole: "I helped plan the concert with soprano Sumi Jo and generated the AI piano performance.",
     },
     {
@@ -156,7 +156,7 @@ export interface Media {
         {src: "/images/art/신세계.webp", width: 1200, height: 900, alt: "A grand piano and visitor interface inside Nexperium"}
       ],
       shortdescription: "Interactive AI piano is an installation that allows visitors to interact with an AI piano.",
-      description: "Interactive AI piano is an installation that allows visitors to interact with an AI piano.",
+      description: "Visitors at Nexperium could use an interface beside a grand piano to interact with the instrument.",
       detailedRole: "I helped plan, develop, and install the piano that visitors could interact with at Nexperium.",
       media: [
           { type: 'news', title: '신세계X카이스트 협업한 대전 신세계 넥스페리움 가 보니… "찐 과학"은 이런 것', url: 'https://m.joongdo.co.kr/view.php?key=20210908010001829'}
@@ -172,7 +172,7 @@ export interface Media {
         {src: "/images/art/김포필하모닉.webp", width: 1200, height: 675, alt: "Two grand pianos in front of the orchestra"}
       ],
       shortdescription: "AI X Human is a recorded concert that features an AI piano performance with the Gimpo Philharmonic Orchestra.",
-      description: "AI X Human is a recorded concert that features an AI piano performance with the Gimpo Philharmonic Orchestra. We premiered a piano concerto for AI piano, and performed Poulenc's 'Concerto for Two Pianos in D Minor'.",
+      description: "The Gimpo Philharmonic Orchestra joined us for the premiere of a concerto for AI piano. The program also included Poulenc’s Concerto for Two Pianos in D Minor.",
       detailedRole: "I developed the AI piano performance for the recorded concert with the Gimpo Philharmonic Orchestra.",
       media: [
           { type: 'news', title: '김포필하모닉, "AI x Human, 피아노로 만나다" 공연', url: 'https://www.yna.co.kr/view/AKR20210721000000063'}
@@ -188,7 +188,7 @@ export interface Media {
         {src: "/images/art/50주년.webp", width: 1200, height: 675, alt: "A pianist and two grand pianos beneath a band of colored lights"}
       ],
       shortdescription: "AI Piano Duet Performance is a concert that features an AI piano performance with Jongwha Park.",
-      description: "AI Piano Duet Performance is a concert that features an AI piano performance with Jongwha Park.",
+      description: "Pianist Jongwha Park played a duet with an AI piano for KAIST’s 50th anniversary.",
       detailedRole: "I developed the AI piano part for the duet with pianist Jongwha Park at KAIST’s 50th anniversary.",
     },
     {
@@ -201,7 +201,7 @@ export interface Media {
         {src: "/images/art/바다가.webp", width: 1121, height: 900, alt: "A painting in muted blue, pink, and green"}
       ],
       shortdescription: "AlphaGo, BadaGa, and B, A? ... C, H are recorded concerts that feature AI Technologies.",
-      description: "AlphaGo, BadaGa, and B, A? ... C, H are recorded concerts that feature AI Technologies. We utilized DeepBach, and Virtuosonet to generate the AI piano performances.",
+      description: "For this series of recorded concerts with Hana Ryou, we used DeepBach and VirtuosoNet to generate piano performances.",
       detailedRole: "I developed the AI piano performances for this collaboration with Hana Ryou using DeepBach and VirtuosoNet.",
     },
     {
@@ -216,7 +216,7 @@ export interface Media {
         {src: "/images/art/Deepspace3.webp", width: 540, height: 405, alt: "A figure standing beside the piano inside the projection"}
       ],
       shortdescription: "Deep Space Music is an exhibition that features an AI piano installation and performances.",
-      description: "Deep Space Music is an exhibition that features an AI piano installation and performances. We utilized Virtuosonet to generate expressive AI piano performances.",
+      description: "At the Daejeon Museum of Art, an AI piano played inside a changing field of projected shapes. The installation also served as a setting for live performances.",
       detailedRole: "I developed and installed the AI piano for this collaboration with NOS VISUALS, using VirtuosoNet to generate its expressive performances.",
       media: [
           { type: 'news', title: '[어떻게 볼 것인가:WAYS OF SEEING] AI피아노가 보여주는 감각의 세계', url: 'https://m.joongdo.co.kr/view.php?key=20191203010001258'}

@@ -1,79 +1,29 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
-import { createPiano, isBlack, scoreIndex } from './piano';
+import { SiteHeader } from './Header';
+import header from '../styles/Header.module.css';
+import { usePlayer } from './usePlayer';
+import { isBlack, scoreIndex } from './piano';
 import styles from '../styles/Home.module.css';
 
 const keys = Array.from({ length: 39 }, (_, i) => i + 48);
 const pitches = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
-type Sound = 'ready' | 'loading' | 'blocked' | 'playing' | 'off' | 'error';
-
 export default function Performance({ names }: { names: string[] }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const keysRef = useRef<HTMLDivElement>(null);
-  const piano = useRef<ReturnType<typeof createPiano>>();
-  const progress = useRef(0);
-  const sound = useRef<Sound>('ready');
-  const volume = useRef(0.65);
   const strikes = useRef(new Map<number, number>());
-  const [status, setStatus] = useState<Sound>('ready');
   const [chapter, setChapter] = useState(0);
-  const [open, setOpen] = useState(false);
-
-  const change = useCallback((value: Sound) => {
-    sound.current = value;
-    setStatus(value);
+  const onNote = useCallback((note: number, strength: number) => {
+    strikes.current.set(note, performance.now());
+    const visible = note < 48 ? note + 12 * Math.ceil((48 - note) / 12) : note;
+    const button = keysRef.current?.children[visible - 48];
+    button?.animate([{ backgroundColor: strength > 0.35 ? '#5affb4' : '#3ab589' }, {}], {
+      duration: 540,
+    });
   }, []);
-
-  const stop = useCallback(() => {
-    piano.current?.close();
-    piano.current = undefined;
-    change('off');
-  }, [change]);
-
-  const start = useCallback(
-    (key?: number) => {
-      if (piano.current) {
-        if (sound.current === 'blocked') void piano.current.resume().catch(stop);
-        if (key != null) piano.current.manual(key);
-        return;
-      }
-      change('loading');
-      try {
-        const instrument = createPiano((note, strength) => {
-          strikes.current.set(note, performance.now());
-          const visible = note < 48 ? note + 12 * Math.ceil((48 - note) / 12) : note;
-          const button = keysRef.current?.children[visible - 48];
-          button?.animate([{ backgroundColor: strength > 0.35 ? '#5affb4' : '#3ab589' }, {}], {
-            duration: 540,
-          });
-        });
-        piano.current = instrument;
-        const timeout = window.setTimeout(() => {
-          if (piano.current === instrument && sound.current === 'loading' && instrument.blocked())
-            change('blocked');
-        }, 500);
-        instrument
-          .start(scoreIndex(progress.current), volume.current, key)
-          .then(() => {
-            if (piano.current === instrument) change('playing');
-          })
-          .catch(() => {
-            if (piano.current === instrument) {
-              stop();
-              change('error');
-            }
-          })
-          .finally(() => window.clearTimeout(timeout));
-      } catch {
-        stop();
-        change('error');
-      }
-    },
-    [change, stop],
-  );
-
+  const player = usePlayer('ready', onNote);
+  const { progress, piano, sound, start, stop } = player;
   useEffect(() => {
     let dispose: (() => void) | undefined;
     let cancelled = false;
@@ -108,12 +58,9 @@ export default function Performance({ names }: { names: string[] }) {
     function unlock(event: TouchEvent) {
       // The sound button handles its own click after touchend. Resuming here
       // would change its action to mute before that click arrives.
-      if (event.target instanceof Element && event.target.closest('.' + styles.sound)) return;
+      if (event.target instanceof Element && event.target.closest('.' + header.sound)) return;
       if (sound.current === 'blocked' || sound.current === 'loading')
         void piano.current?.resume().catch(stop);
-    }
-    function visibility() {
-      if (document.hidden && piano.current) stop();
     }
     update();
     import('./stage')
@@ -129,100 +76,25 @@ export default function Performance({ names }: { names: string[] }) {
     window.addEventListener('keydown', key);
     window.addEventListener('touchend', unlock);
     window.addEventListener('touchmove', gesture, { passive: true });
-    document.addEventListener('visibilitychange', visibility);
+
     return () => {
       cancelled = true;
       dispose?.();
-      piano.current?.close();
-      piano.current = undefined;
+
       window.removeEventListener('scroll', update);
       window.removeEventListener('resize', update);
       window.removeEventListener('wheel', wheel);
       window.removeEventListener('keydown', key);
       window.removeEventListener('touchend', unlock);
       window.removeEventListener('touchmove', gesture);
-      document.removeEventListener('visibilitychange', visibility);
     };
-  }, [start, stop]);
+  }, [start, stop, piano, progress, sound]);
 
   const next = (chapter + 1) % names.length;
-  const soundText = {
-    ready: 'Sound on',
-    loading: 'Loading',
-    playing: 'Sound on',
-    off: 'Sound off',
-    blocked: 'Tap to play',
-    error: 'Retry audio',
-  };
-  const enabled = ['ready', 'loading', 'playing'].includes(status);
   return (
     <>
       <canvas className={styles.canvas} ref={canvas} aria-hidden="true" />
-      <header className={styles.header}>
-        <a className={styles.logo} href="#intro" aria-label="Taegyun Kwon home">
-          tk<span>.</span>
-        </a>
-        <nav aria-label="Main navigation">
-          {names.slice(1).map((name) => (
-            <Link href={'/' + name.toLowerCase()} key={name}>
-              {name}
-            </Link>
-          ))}
-          <a href="/pdf/TGK_Resume.pdf" target="_blank" rel="noopener noreferrer">
-            CV ↗
-          </a>
-        </nav>
-        <div
-          className={styles.controls}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') setOpen(false);
-          }}
-        >
-          <button
-            className={styles.sound}
-            aria-pressed={enabled}
-            onClick={() => (enabled ? stop() : start())}
-          >
-            <span className={styles.bars} data-playing={status === 'playing'} aria-hidden="true">
-              {[6, 13, 20, 10, 15, 6].map((h, i) => (
-                <i key={i} style={{ height: enabled ? h : 3, animationDelay: '-' + i * 0.175 + 's' }} />
-              ))}
-            </span>
-            {soundText[status]}
-          </button>
-          <button
-            className={styles.expand}
-            aria-label="Volume and piano credits"
-            aria-expanded={open}
-            onClick={() => setOpen(!open)}
-          >
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <path stroke="currentColor" d="m2 5 5 5 5-5" />
-            </svg>
-          </button>
-          {open && (
-            <div className={styles.popover}>
-              <label>
-                Volume
-                <input
-                  type="range"
-                  min="0"
-                  max="1"
-                  step=".01"
-                  defaultValue={volume.current}
-                  onChange={(e) => {
-                    volume.current = Number(e.target.value);
-                    piano.current?.volume(volume.current);
-                  }}
-                />
-              </label>
-              <a href="/piano/credits.txt" target="_blank" rel="noopener noreferrer">
-                Piano by Alexander Holm ↗
-              </a>
-            </div>
-          )}
-        </div>
-      </header>
+      <SiteHeader player={player} />
       <div className={styles.dock}>
         <a
           className={styles.scroll}

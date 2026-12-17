@@ -18,7 +18,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${geist.variable} ${geistMono.variable}`}>
+      <body id="top" className={`${geist.variable} ${geistMono.variable}`}>
         <Header />
         {children}
       </body>

@@ -1,5 +1,5 @@
 // One melody step per eighth of a viewport. The score reads in both directions.
-const melody = [
+export const melody = [
   72, 76, 79, 83, 81, 79, 76, 74, 72, 69, 72, 76, 79, 81, 84, 83, 81, 76, 74, 77, 81, 84, 86, 84, 83, 79,
   76, 74, 72, 67, 69, 71, 72,
 ];
