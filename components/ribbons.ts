@@ -29,7 +29,11 @@ void main(){
   float fringe=.5+.5*cos(6.2831853*phase)*detail;
   float crest=1.-smoothstep(0.,.013+footprint,distanceToCrest);
   float envelope=pow(max(0.,1.-edge*edge),1.45);
-  float energy=(.028+.132*fringe+.24*crest*detail)*envelope;
+  float filament=.5+.5*cos(6.2831853*phase*5.03);
+  float thread=pow(filament,6.)*(1.-smoothstep(.04,.104,footprint));
+  float silk=.5+.5*cos(6.2831853*phase*2.81);
+  float hair=pow(silk,12.)*(1.-smoothstep(.064,.18,footprint));
+  float energy=(.012+.033*fringe+.104*crest*detail+.105*thread+.064*hair)*envelope;
   result=vec4(channel*energy,1.);
 }`;
 const screen = `#version 300 es
@@ -47,7 +51,7 @@ out vec4 result;
 void main(){
   vec3 light=spectrum*texture(mask,uv).rgb;
   float white=max(light.r,max(light.g,light.b));
-  vec3 rgb=max(vec3(0.),mix(light,vec3(white),.57)/(1.2353+white));
+  vec3 rgb=max(vec3(0.),mix(light,vec3(white),.69)/(1.2353+white));
   vec3 color=mix(12.92*rgb,1.055*pow(rgb,vec3(1./2.4))-.055,step(.0031308,rgb));
   result=vec4(color,max(color.r,max(color.g,color.b)));
 }`;
@@ -134,7 +138,12 @@ function accelerated(gl: WebGL2RenderingContext, count: number): Layer {
         }
       }
       gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STREAM_DRAW);
-      gl.uniform3f(channel, index === 0 ? power : 0, index === 1 ? power : 0, index === 2 ? power : 0);
+      gl.uniform3f(
+        channel,
+        index === 0 ? power : 0,
+        index === 1 ? power : 0,
+        index === 2 ? power : 0,
+      );
       gl.uniform2f(wave, band.nm, offset);
       gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0);
     },

@@ -42,8 +42,7 @@ export default function Performance({ names }: { names: string[] }) {
       progress.current = p;
       setChapter(Math.round(p));
       sections.forEach((item, i) => {
-        const distance = Math.abs(p - i);
-        item.style.setProperty('--fade', Math.round(p) === i ? String(1 - distance ** 3 * 2) : '0');
+        item.style.setProperty('--fade', Math.round(p) === i ? '1' : '0');
         item.style.setProperty('--offset', (i - p) * 7 + 'svh');
         item.inert = Math.round(p) !== i;
       });
@@ -101,7 +100,7 @@ export default function Performance({ names }: { names: string[] }) {
         className={styles.canvas}
         tabIndex={0}
         role="button"
-        aria-label="Play along with the fugue. Drag across the strings or use keys 1 to 9."
+        aria-label="Play along with the fugue. Drag across the notes or strings or use keys 1 to 9."
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') e.preventDefault();
           if (e.repeat) return;
@@ -121,7 +120,17 @@ export default function Performance({ names }: { names: string[] }) {
             if (sound.current !== 'off') start();
           }}
         >
-          <span style={{ transform: next ? '' : 'rotate(180deg)' }}>↓</span>
+          <svg
+            viewBox="0 0 13 40"
+            width="13"
+            height="40"
+            fill="none"
+            stroke="currentColor"
+            style={{ transform: next ? '' : 'rotate(180deg)' }}
+            aria-hidden="true"
+          >
+            <path d="M6.5 1V38M1 31L6.5 38L12 31" />
+          </svg>
           {!next ? 'Back to top' : chapter ? names[next] : 'Scroll to play'}
         </a>
         <div className={styles.prompt}>
@@ -129,9 +138,17 @@ export default function Performance({ names }: { names: string[] }) {
           <i />
           Drag to play along
         </div>
-        <div className={styles.count}>
-          <strong>0{chapter + 1}</strong>
-          <span />0{names.length}
+        <div className={styles.count} aria-label={`Section ${chapter + 1} of ${names.length}`}>
+          {names.map((name, i) => (
+            <a
+              href={'#' + name.toLowerCase()}
+              key={name}
+              aria-label={name}
+              aria-current={chapter === i ? 'step' : undefined}
+            >
+              {['I', 'II', 'III', 'IV', 'V'][i]}
+            </a>
+          ))}
         </div>
       </div>
     </>

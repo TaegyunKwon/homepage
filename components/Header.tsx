@@ -50,7 +50,23 @@ export function SiteHeader({ player }: { player: ReturnType<typeof usePlayer> })
   return (
     <header className={styles.header} data-home={home}>
       <Link className={styles.logo} href={home ? '#intro' : '/'} aria-label="Taegyun Kwon home">
-        tk<span>.</span>
+        <svg
+          viewBox="0 0 70 55"
+          width="62"
+          height="49"
+          fill="none"
+          stroke="currentColor"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path
+            strokeWidth="1.45"
+            d="M2 35 C13 30 30 7 24 6 C19 6 9 41 16 41 C24 41 46 6 42 4 C37 2 29 32 28 41 C31 32 49 15 50 21 C51 27 36 30 35 29 C49 29 48 55 68 40"
+          />
+          <path strokeWidth="1" d="M4 23 Q21 18 55 15 M11 45 Q34 36 61 34" />
+        </svg>
+        <span lang="ko">권태균</span>
       </Link>
       <nav aria-label="Main navigation">
         {['About', 'Publications', 'Projects', 'Art'].map((name) => (
@@ -95,7 +111,9 @@ export function SiteHeader({ player }: { player: ReturnType<typeof usePlayer> })
           onClick={() => setOpen(!open)}
         >
           <span className={styles.now}>
-            {status === 'playing' ? `m. ${Math.floor(step / 8) + 1} · ${harmony(step).symbol}` : 'Op. 87/7'}
+            {status === 'playing'
+              ? `m. ${Math.floor(step / 8) + 1} · ${harmony(step).symbol}`
+              : 'Op. 87/7'}
           </span>
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
             <path stroke="currentColor" d="m2 5 5 5 5-5" />

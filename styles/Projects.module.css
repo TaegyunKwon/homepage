@@ -1,7 +1,7 @@
 .heading,.soriIntro,.index,.projectBody,.earlierGrid,.capabilities { display:grid; gap:clamp(24px,4vw,72px); }
 .heading { grid-template-columns:1.12fr 1fr; align-items:center; padding-bottom:clamp(40px,6vw,92px); }
 .roll { width:100%; color:var(--mint); mask-image:linear-gradient(90deg,transparent,black 10%,black 95%,transparent); }
-.sori { background:linear-gradient(117deg,#11362d,#101a19 55%,#101615); border-top:1px solid #72fabb77; padding:clamp(24px,3.6vw,60px); }
+.sori { background:linear-gradient(117deg,#302a23,#19181a 55%,#131419); border-top:1px solid #eed6ad77; padding:clamp(24px,3.6vw,60px); }
 .soriIntro { grid-template-columns:1fr 2fr; align-items:center; }
 .soriIntro h2 {font-size:clamp(50px,6vw,90px);letter-spacing:-.065em;line-height:1;margin-top:10px;}
 .soriIntro span,.capabilities span,.index a > span,.projectMeta span:first-child,.earlierGrid article > span { color:var(--mint); }

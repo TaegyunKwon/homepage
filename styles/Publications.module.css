@@ -5,7 +5,7 @@
 .chart button:disabled { cursor:default; }
 .columns { display:flex; align-items:stretch; gap:4px; margin-top:12px; }
 .columns button { flex:1; display:flex; flex-direction:column; justify-content:end; align-items:center; min-height:146px; padding:6px 0; border-radius:5px; }
-.columns button:hover:enabled, .columns button[aria-pressed=true] { background:#72fabb16; color:var(--mint); }
+.columns button:hover:enabled, .columns button[aria-pressed=true] { background:#eed6ad16; color:var(--mint); }
 .columns span { margin-bottom:5px; color:var(--soft); }
 .columns i { display:block; width:70%; height:10px; background:var(--mint); margin-top:3px; border-radius:1px; opacity:.84; transition:transform .2s; }
 .columns button:hover i { transform:scaleX(1.12); }
@@ -27,7 +27,7 @@
 .empty { padding:44px 0; font-size:20px; }
 .year { display:grid; grid-template-columns:18% 1fr; align-items:start; }
 .year + .year { border-top:1px solid #ffffff44; padding-top:36px; }
-.year h2 { position:sticky; top:110px; font-weight:400; font-size:clamp(30px,3.2vw,48px); letter-spacing:-.045em; }
+.year h2 { position:sticky; top:110px; font:italic 300 1em var(--display),serif; font-size:clamp(30px,3.2vw,48px); letter-spacing:-.045em; }
 .year ol {list-style:none;}
 .entry { padding:0 0 34px; }
 .entry + .entry { border-top:1px solid var(--line); padding-top:30px; }

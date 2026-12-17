@@ -5,7 +5,7 @@ import styles from '../styles/Home.module.css';
 const chapters = [
   {
     title: 'Taegyun Kwon',
-    label: 'Music · Technology · Art',
+    label: '',
     description: (
       <>
         Music AI researcher, pianist,
@@ -60,31 +60,14 @@ export default function Home() {
           aria-labelledby={`title-${index}`}
         >
           <div className={styles.copy}>
-            <p className={styles.label}>
-              {index === 0 && (
-                <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
-                  {[0, 30, 60, 90, 120, 150].map((a) => (
-                    <path
-                      key={a}
-                      d="M12 0V24"
-                      stroke="currentColor"
-                      strokeWidth="2.5"
-                      transform={`rotate(${a} 12 12)`}
-                    />
-                  ))}
-                </svg>
-              )}
-              {label}
-            </p>
+            {label && <p className={styles.label}>{label}</p>}
             {href ? (
               <h2 id={`title-${index}`} className={styles.heading}>
                 {title}
               </h2>
             ) : (
               <h1 id="title-0" className={styles.title}>
-                Taegyun
-                <br />
-                Kwon<span>.</span>
+                Taegyun <em>Kwon</em>
               </h1>
             )}
             <p className={href ? styles.detail : styles.role}>{description}</p>

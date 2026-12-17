@@ -1,4 +1,5 @@
 import { harmony } from './fugue';
+import { opening, returns, staffSlot } from './staff';
 import { createLight, frequency, wavelength } from './light';
 import { createRibbons } from './ribbons';
 import { createTriangle, pitchAngle, pointOnCircle } from './triangle';
@@ -7,7 +8,7 @@ import { gesture } from './gesture';
 const tau = 2 * Math.PI,
   samples = 288;
 const { sin, cos, exp } = Math;
-const anchor = 0.51;
+const anchor = 0.46;
 const slots = [-27, 0, 27];
 export type Strike = { start: number; until: number; part: number };
 type Finger = {
@@ -37,6 +38,8 @@ export function createStage(
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const fingers = new Map<number, Finger>();
   const trails: Trail[] = [];
+  const motif = opening.map((n) => ({ ...n, x: 0, y: 0, slot: 0 }));
+  let bead = -1;
   const nodes = Array.from({ length: 9 }, () => ({ x: 0, y: 0, glow: 0 }));
   const line = Array.from({ length: samples }, () => ({ x: 0, y: 0, u: 0, v: 0 }));
   const pulls = Array.from({ length: 3 }, () => ({ x: 0, y: 0, at: 0, pressure: 0 }));
@@ -63,14 +66,18 @@ export function createStage(
     hadStrikes = false,
     pace = 1,
     settle = 0;
+  let span = 0,
+    center = 0;
   function resize() {
-    w = canvas.clientWidth;
+    span = canvas.clientWidth;
+    w = surface.clientWidth;
+    center = surface.getBoundingClientRect().left + w / 2;
     h = canvas.clientHeight;
     const dpr = Math.min(devicePixelRatio, 2);
-    s = Math.min(w * 0.422, h * 0.422);
-    canvas.width = w * dpr;
+    s = Math.min(w * 0.392, h * 0.376);
+    canvas.width = span * dpr;
     canvas.height = h * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, canvas.width / 2, canvas.height / 2);
+    ctx.setTransform(dpr, 0, 0, dpr, center * dpr, canvas.height / 2);
     const density = Math.min(dpr, 1250 / Math.max(w, h));
     surface.width = w * density;
     surface.height = h * density;
@@ -107,7 +114,8 @@ export function createStage(
       chord = next;
     }
     triangle.update(dt, still);
-    const breath = gesture(position());
+    const playhead = position();
+    const breath = gesture(playhead);
     settle = approach(settle, breath.settle, dt, 0.65);
     pace = approach(pace, fingers.size ? 0.16 : hover >= 0 ? 0.52 : 1, dt, 0.48);
     if (!still) clock += dt * pace * (1 - 0.8 * settle);
@@ -142,7 +150,8 @@ export function createStage(
       powers[k] = 0.6 + 0.1 * resonance[k] + Math.log1p(34000 * (audio?.[pc] ?? 0)) * 0.19;
     }
     spectrum.update(notes, powers, dt);
-    ctx.clearRect(-w / 2, -h / 2, w, h);
+    ctx.clearRect(-center, -h / 2, span, h);
+    drawSubject(phase, still ? undefined : playhead);
     ribbons.begin(w, h, s);
     const corners = triangle.vertices.map((v) => pointOnCircle(v.position, anchor * s));
     for (let k = 0; k < 3; k++) {
@@ -155,7 +164,12 @@ export function createStage(
       const pull = pulls[k];
       const finger = Array.from(fingers.values()).find((f) => !f.pending && f.slot % 3 === slot);
       if (finger) {
-        pull.at = approach(pull.at, (tau * slots[Math.floor(finger.slot / 3)]) / samples, dt, 0.086);
+        pull.at = approach(
+          pull.at,
+          (tau * slots[Math.floor(finger.slot / 3)]) / samples,
+          dt,
+          0.086,
+        );
         const dx = finger.x - nodes[finger.slot].x,
           dy = finger.y - nodes[finger.slot].y;
         const ratio = Math.min(0.46, (s * 0.25) / Math.max(1, Math.hypot(dx, dy)));
@@ -175,16 +189,18 @@ export function createStage(
         // The rest of the ribbon breathes around that fixed point.
         const radius =
           anchor +
-          0.178 * (1 - cos(3 * t)) +
-          0.071 * sin(2 * t) * bend +
-          free * (0.117 * cos(q) + 0.074 * sin(t + phase + shift) + lift + pickup + 0.022 * strength);
-        const theta = a + t + 0.105 * sin(2 * t) * sin(phase + shift) + free * 0.21 * bend;
-        const warp = free * 0.145 * sin(2 * t + shift + sway) * sin(sway * 0.87);
-        const x = radius * sin(theta) + warp * cos(a),
-          y = -radius * cos(theta) + warp * sin(a);
-        const twist = theta + 0.64 * sin(t * 2 + phase + shift);
+          0.14 * (1 - cos(2 * t)) +
+          0.082 * sin(3 * t) * bend +
+          free *
+            (0.16 * cos(q) + 0.122 * sin(t + phase + shift) + lift + pickup + 0.025 * strength);
+        const theta = a + t + 0.26 * sin(2 * t) * sin(phase + shift) + free * 0.32 * bend;
+        const warp = free * 0.29 * sin(2 * t + shift + sway + 0.9);
+        const x = radius * sin(theta) + warp - 0.19 * sin(t) * cos(shift + phase);
+        const y = -radius * cos(theta) - 0.74 * warp + 0.14 * sin(t) * sin(shift + phase);
+        const twist = theta + 0.85 * sin(t * 2 + phase + shift);
         const width =
-          (0.115 + 0.077 * free + 0.03 * cos(3 * t + phase)) * (1 + lift + 2 * pickup + strength * 0.1);
+          (0.22 + 0.255 * free + 0.09 * cos(3 * t + phase)) *
+          (1 + lift + 2 * pickup + strength * 0.1);
         const v = line[j];
         v.x = s * x;
         v.y = s * y;
@@ -235,7 +251,16 @@ export function createStage(
         selected = i === hover;
       const playing = middle ? Math.max(glow, nodes[i - 3].glow, nodes[i + 3].glow) : glow;
       ctx.globalAlpha = selected ? 1 : (middle ? 0.75 : 0.41) + playing * 0.23;
-      dot(x, y, (middle ? 3.25 : 2) + playing * 0.95, '#e5f6ef');
+      if (middle || selected || playing > 0.05) {
+        const radius = 14 + 16 * playing;
+        const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
+        glow.addColorStop(0, '#fff7df73');
+        glow.addColorStop(0.25, '#fff6dc22');
+        glow.addColorStop(1, '#fff6dc00');
+        ctx.fillStyle = glow;
+        ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+      }
+      dot(x, y, (middle ? 3.25 : 2) + playing * 0.95, '#fff9e9');
       if (selected || playing > 0.02) {
         ctx.strokeStyle = '#d7efe8';
         ctx.globalAlpha = selected ? 0.63 : playing * 0.47;
@@ -243,7 +268,7 @@ export function createStage(
         ctx.arc(x, y, (selected ? 9 : 6) + playing * 2, 0, tau);
         ctx.stroke();
       }
-      if (selected && !fingers.size) {
+      if (selected && !fingers.size && bead === -1) {
         const pitch = chord.notes[i];
         const label =
           chord.labels[chord.pcs.indexOf(pitch % 12)] +
@@ -253,7 +278,7 @@ export function createStage(
           ' Hz · ' +
           Math.round(wavelength(pitch)) +
           ' nm';
-        const mx = Math.min(w / 2 - 85, Math.max(-w / 2 + 85, x)),
+        const mx = Math.min(span - center - 95, Math.max(95 - center, x)),
           my = y < 24 - h / 2 ? y + 26 : y - 19;
         ctx.font = '12px monospace';
         ctx.globalAlpha = 1;
@@ -267,6 +292,54 @@ export function createStage(
     }
     ctx.globalAlpha = 1;
   }
+  // The first four bars unroll on a staff. The A, C♯ and E are separated
+  // by two diatonic steps each. The paper flexes slowly about the tonic.
+  function drawSubject(phase: number, playhead?: number) {
+    const portrait = w > span;
+    const origin = portrait ? 0.025 : 0.043;
+    const length = portrait ? 0.96 : 0.44;
+    const bend = sin(phase * 0.8);
+    const space = Math.min(s * 0.028, (span * length) / 55);
+    const y = (u: number, line: number) => {
+      const t = (u - 0.56) * Math.PI;
+      const arc =
+        0.315 * cos(Math.PI * (u - 0.15)) - 0.074 * sin(t * 2.3) + 0.014 * bend * sin(t * 3);
+      const gap = space * (1.1 - 0.74 * cos(t * 3 + 0.22 * bend));
+      return h * (portrait ? 0.82 * arc : arc) + line * gap;
+    };
+    ctx.strokeStyle = '#dbc49f';
+    ctx.lineWidth = 0.7;
+    for (let j = -2; j <= 2; j++) {
+      ctx.globalAlpha = j === 0 ? 0.32 : 0.19;
+      ctx.beginPath();
+      for (let i = 0; i <= 140; i++) {
+        ctx.lineTo((span * i) / 140 - center, y(i / 140, j));
+      }
+      ctx.stroke();
+    }
+    const entry =
+      playhead == null
+        ? undefined
+        : returns.find((start) => playhead >= start && playhead < start + 32);
+    const beat = entry == null ? -1 : playhead! - entry;
+    motif.forEach((note, i) => {
+      const u = origin + (length * note.step) / 32;
+      note.slot = staffSlot(chord, note.pitch);
+      note.x = u * span - center;
+      note.y = y(u, note.height);
+      const age = beat - note.step;
+      const light = bead === i ? 1 : age < 0 ? 0 : exp(-age / 1.5);
+      ctx.globalAlpha = 0.62 + 0.38 * light;
+      dot(note.x, note.y, 0.9 + note.duration * 0.36 + light * 1.7, '#f4dfb3');
+      if (light > 0.01) {
+        ctx.globalAlpha = light * 0.66;
+        ctx.beginPath();
+        ctx.arc(note.x, note.y, 7 + (1 - light) * 7, 0, tau);
+        ctx.stroke();
+      }
+    });
+    ctx.globalAlpha = 1;
+  }
   function dot(x: number, y: number, r: number, color: string) {
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -274,29 +347,49 @@ export function createStage(
     ctx.fill();
   }
   function drawTrails(time: number, dt: number) {
-    while (trails.length && time - trails[0].time > 960) trails.shift();
-    if (!reduce.matches)
-      for (let i = 1; i < trails.length; i++) {
-        const p = trails[i - 1],
-          q = trails[i];
-        if (p.id !== q.id || q.time - p.time > 140) continue;
-        const age = Math.max(0, (time - q.time) / 960);
-        const angle = Math.atan2(q.y - p.y, q.x - p.x);
-        // Two afterimages peel away from a drawn stroke, fading with the release.
-        for (let j = -1; j <= 1; j++) {
-          const offset = j * age * (1 - age) * 29;
-          const dx = -sin(angle) * offset,
-            dy = cos(angle) * offset;
-          ctx.lineWidth = j === 0 ? 1.2 : 0.78;
-          ctx.strokeStyle = '#d4eee8';
-          ctx.lineCap = 'round';
-          ctx.globalAlpha = (j === 0 ? 0.59 : 0.31) * (1 - age) ** 2;
-          ctx.beginPath();
-          ctx.moveTo(p.x + dx, p.y + dy);
-          ctx.lineTo(q.x + dx, q.y + dy);
-          ctx.stroke();
+    const decay = 1420;
+    while (trails.length && time - trails[0].time > decay) trails.shift();
+    if (!reduce.matches) {
+      // Each gesture is a new staff. Let its lines separate with age
+      // and drift upward together. Use midpoints to join sparse events.
+      let start = 0;
+      while (start < trails.length) {
+        let end = start + 1;
+        while (
+          end < trails.length &&
+          trails[end].id === trails[start].id &&
+          trails[end].time - trails[end - 1].time < 140
+        )
+          end++;
+        for (let line = -2; line <= 2; line++) {
+          let x = 0,
+            y = 0;
+          for (let i = start; i < end; i++) {
+            const p = trails[i];
+            const age = Math.max(0, (time - p.time) / decay);
+            const offset = line * 14 * sin(age * Math.PI);
+            const a = trails[Math.max(start, i - 2)],
+              b = trails[Math.min(end - 1, i + 2)];
+            const theta = Math.atan2(b.y - a.y, b.x - a.x);
+            const px = p.x - sin(theta) * offset;
+            const py = p.y + cos(theta) * offset - 48 * age * age;
+            if (i > start) {
+              ctx.globalAlpha = (line === 0 ? 0.86 : 0.48) * (1 - age) ** 1.65;
+              ctx.lineWidth = line === 0 ? 1.35 : 0.82;
+              ctx.strokeStyle = line === 0 ? '#fff5dc' : '#e7d4b9';
+              ctx.quadraticCurveTo(x, y, (x + px) / 2, (y + py) / 2);
+              if (i === end - 1) ctx.lineTo(px, py);
+              ctx.stroke();
+            }
+            ctx.beginPath();
+            ctx.moveTo(i === start ? px : (x + px) / 2, i === start ? py : (y + py) / 2);
+            x = px;
+            y = py;
+          }
         }
+        start = end;
       }
+    }
     for (const finger of Array.from(fingers.values())) {
       if (finger.pending) continue;
       const { x, y } = finger,
@@ -317,7 +410,7 @@ export function createStage(
   }
   function locate(e: PointerEvent) {
     const box = canvas.getBoundingClientRect();
-    const x = e.clientX - box.left - w / 2,
+    const x = e.clientX - box.left - center,
       y = e.clientY - box.top - h / 2;
     let best = Infinity,
       slot = 0;
@@ -328,7 +421,18 @@ export function createStage(
         slot = i;
       }
     });
-    return { slot, x, y };
+    let nearest = -1;
+    motif.forEach((p, i) => {
+      const d = (p.x - x) ** 2 + (p.y - y) ** 2;
+      if (d < best && d < (e.pointerType === 'touch' ? 26 : 16) ** 2) {
+        best = d;
+        slot = p.slot;
+        nearest = i;
+      }
+    });
+    if (bead !== nearest) dirty = true;
+    bead = nearest;
+    return { slot, x, y, near: nearest >= 0 || best < (s * 0.24) ** 2 };
   }
   function down(e: PointerEvent) {
     if (e.button !== 0) return;
@@ -342,8 +446,9 @@ export function createStage(
   }
   function move(e: PointerEvent) {
     const pt = locate(e);
-    if (hover !== pt.slot) {
-      hover = pt.slot;
+    const active = pt.near || fingers.has(e.pointerId) ? pt.slot : -1;
+    if (hover !== active) {
+      hover = active;
       dirty = true;
     }
     const f = fingers.get(e.pointerId);
@@ -374,7 +479,7 @@ export function createStage(
     if (e.type === 'pointerup' && finger?.pending && Math.abs(locate(e).y - finger.y) < 12)
       pluck(finger.slot);
     fingers.delete(e.pointerId);
-    hover = -1;
+    hover = bead = -1;
     dirty = true;
   }
   resize();

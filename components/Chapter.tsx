@@ -13,22 +13,17 @@ export function Chapter({
     <div>
       <p className="kicker">
         <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true">
-          {[0, 30, 60, 90, 120, 150].map((angle) => (
-            <path
-              key={angle}
-              stroke="currentColor"
-              strokeWidth="2.5"
-              d="M12 0V24"
-              transform={`rotate(${angle} 12 12)`}
-            />
-          ))}
+          <circle cx="12" cy="12" r="10" stroke="currentColor" fill="none" opacity=".48" />
+          <path stroke="currentColor" fill="none" d="M2 12 L17 3.34 L20.66 17 Z" />
+          <g fill="currentColor">
+            <circle cx="2" cy="12" r="1.75" />
+            <circle cx="17" cy="3.34" r="1.75" />
+            <circle cx="20.66" cy="17" r="1.75" />
+          </g>
         </svg>
         {label}
       </p>
-      <h1 className="pageTitle">
-        {title}
-        <span>.</span>
-      </h1>
+      <h1 className="pageTitle">{title}</h1>
       {children && <p className="introText">{children}</p>}
     </div>
   );

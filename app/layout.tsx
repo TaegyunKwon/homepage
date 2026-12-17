@@ -3,6 +3,15 @@ import type { Metadata } from 'next'
 import Header from '../components/Header'
 import '../styles/globals.css'
 
+const cormorant = localFont({
+  src: [
+    { path: './fonts/cormorant-garamond-latin-300-normal.woff2', weight: '300', style: 'normal' },
+    { path: './fonts/cormorant-garamond-latin-300-italic.woff2', weight: '300', style: 'italic' },
+  ],
+  variable: '--display',
+  display: 'swap',
+});
+
 const geist = localFont({ src: './fonts/GeistVF.woff', variable: '--font-geist-sans', display: 'swap' })
 const geistMono = localFont({ src: './fonts/GeistMonoVF.woff', variable: '--font-geist-mono', display: 'swap' })
 
@@ -18,7 +27,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body id="top" className={`${geist.variable} ${geistMono.variable}`}>
+      <body id="top" className={`${geist.variable} ${geistMono.variable} ${cormorant.variable}`}>
         <Header />
         {children}
       </body>

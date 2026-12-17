@@ -59,6 +59,8 @@ Edit text in `app/page.tsx`, the harmony and listening notes in `components/fugu
 
 The listening guide and the sculpture share the pitch circle in `components/triangle.ts`. The middle octave follows its three vertices. A spring moves each changing pitch while common tones keep their position. The ribbons use WebGL 2 and a linear-light blend, with a Canvas 2D approximation when acceleration is unavailable. The wavelength mapping and shaders live in `components/light.ts` and `components/ribbons.ts`. The audio clock drives movement before entries, across four-bar phrases and at the cadence. An idle cycle keeps the form moving when sound is off. See `data/observer.json` for the source and license of the CIE samples. Web Audio measures the post-limiter mix, including the stereo room in `components/room.ts`. The listening guide provides independent Volume and Reverb controls.
 
+The curved staff maps the opening 23 onsets to horizontal positions, staff heights and dot sizes. The gold notes can be played in the current chord. See `components/staff.ts` for the transposition and the test for complete returns of the subject. The site bundles Cormorant Garamond Light and Light Italic under the [SIL Open Font License](app/fonts/Cormorant-OFL.txt).
+
 The piano samples come from Alexander Holm’s Salamander Grand Piano V3. See [credits and modifications](public/piano/credits.txt).
 
 
