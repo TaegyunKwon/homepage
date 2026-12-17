@@ -57,6 +57,8 @@ Open the arrow next to the sound button. Turn off **Follow scroll tempo** for a 
 
 Edit text in `app/page.tsx`, the harmony and listening notes in `components/fugue.ts`, Web Audio scheduling in `components/piano.ts` and the sculpture in `components/stage.ts`. The generated score in `data/fugue.json` uses eighth notes for offsets and durations. Each event stores offset within the bar, voice, MIDI pitch, duration and velocity.
 
+The Canvas 2D sculpture slowly changes shape while idle. The three offscreen channels store intensity masks for the current chord. The wavelength mapping and linear-light blend live in `components/light.ts`. See `data/observer.json` for the source and license of the CIE samples. Web Audio measures the post-limiter mix, including the stereo room in `components/room.ts`. The listening guide provides independent Volume and Reverb controls.
+
 The piano samples come from Alexander Holm’s Salamander Grand Piano V3. See [credits and modifications](public/piano/credits.txt).
 
 

@@ -1,4 +1,5 @@
 import { colors, entries, harmony, parts, sounding } from './fugue';
+import { wavelength } from './light';
 import type { usePlayer } from './usePlayer';
 import styles from '../styles/Header.module.css';
 
@@ -14,7 +15,7 @@ export default function FuguePanel({
   player: ReturnType<typeof usePlayer>;
   close: () => void;
 }) {
-  const { step, listen, stop, volume, piano, follow, toggleFollow, status } = player;
+  const { step, listen, stop, volume, reverb, piano, follow, toggleFollow, status } = player;
   const playing = status === 'playing';
   const bar = Math.floor(step / 8) + 1;
   const entry = entries.filter((e) => e.bar <= bar).pop()!;
@@ -61,6 +62,7 @@ export default function FuguePanel({
         <div>
           <strong>{symbol}</strong>
           <p>{labels.join(' · ')}</p>
+          <small>{pcs.map((pc) => Math.round(wavelength(60 + pc))).join(' · ')} nm</small>
           <small>{minor ? '{0, 3, 7}' : '{0, 4, 7}'} semitones</small>
         </div>
       </div>
@@ -123,6 +125,20 @@ export default function FuguePanel({
           }}
         />
       </label>
+      <label className={styles.row}>
+        Reverb
+        <input
+          type="range"
+          min="0"
+          max="1"
+          step=".01"
+          defaultValue={reverb.current}
+          onChange={(e) => {
+            reverb.current = Number(e.target.value);
+            piano.current?.reverb(reverb.current);
+          }}
+        />
+      </label>
       <div className={styles.links}>
         <a
           href="https://qualifications.pearson.com/content/dam/pdf/A%20Level/Music/2013/Teaching%20and%20learning%20materials/music-set-works-unit-6-25-shostakovich-prelude-and-fugue-in-a-op-87-no-7.pdf"
@@ -139,7 +155,7 @@ export default function FuguePanel({
           MIDI source ↗
         </a>
         <a href="/piano/credits.txt" target="_blank" rel="noopener noreferrer">
-          Piano credits ↗
+          Credits ↗
         </a>
       </div>
     </section>

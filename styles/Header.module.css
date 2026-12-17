@@ -78,3 +78,5 @@
 .voices button[aria-pressed=true] {box-shadow:inset 0 0 0 1px currentColor;background:#ffffff0e;}
 .voices button:hover {background:#ffffff12;}
 @media(max-width:360px){.voices button {padding-inline:2px;}.diagram {gap:10px;}.header .popover {padding:16px;}}
+.popover label.row + label.row {margin-top:12px;}
+.diagram small { display:block; margin-top:6px; }

@@ -24,7 +24,9 @@ export default function Performance({ names }: { names: string[] }) {
     measure.current = step;
   }, [step]);
   useEffect(() => {
-    const dispose = createStage(canvas.current!, progress, measure, strikes.current, start);
+    const dispose = createStage(canvas.current!, progress, measure, strikes.current, start, () =>
+      piano.current?.spectrum(),
+    );
     const sections = Array.from(document.querySelectorAll<HTMLElement>('.' + styles.chapter));
     function update() {
       const height = Math.max(1, sections[1].offsetTop - sections[0].offsetTop);

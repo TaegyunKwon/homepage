@@ -1,3 +1,4 @@
+import { createRoom } from './room';
 import { attacks, eighth, harmony, length, score } from './fugue';
 const roots = [...Array.from({ length: 10 }, (_, i) => 36 + i * 6), 45];
 
@@ -8,22 +9,13 @@ export function createPiano(
 ) {
   const ctx = new AudioContext();
   const main = ctx.createGain();
-  const room = ctx.createConvolver();
-  const impulse = ctx.createBuffer(2, Math.floor(ctx.sampleRate * 2.6), ctx.sampleRate);
-  for (let c = 0; c < 2; c++) {
-    const data = impulse.getChannelData(c);
-    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 3;
-  }
-  room.buffer = impulse;
-  const wet = ctx.createGain();
-  wet.gain.value = 0.22;
-  room.connect(wet).connect(main);
+  const room = createRoom(ctx, main);
   const felt = ctx.createBiquadFilter();
   felt.type = 'highshelf';
   felt.frequency.value = 1500;
   felt.gain.value = -7.5;
   felt.connect(main);
-  felt.connect(room);
+  felt.connect(room.input);
   const channels = Array.from({ length: 4 }, () => {
     const bus = ctx.createGain();
     bus.connect(felt);
@@ -33,6 +25,28 @@ export function createPiano(
   limiter.threshold.value = -13;
   limiter.ratio.value = 5;
   main.connect(limiter).connect(ctx.destination);
+  // Read the rendered mix, including the room return. The analyser is a
+  // passive tap so this does not add a second output or delay playback.
+  const meter = ctx.createAnalyser();
+  meter.fftSize = 8192;
+  meter.smoothingTimeConstant = 0.42;
+  limiter.connect(meter);
+  const bins = new Float32Array(meter.frequencyBinCount);
+  const binHz = ctx.sampleRate / meter.fftSize;
+  const partials = Array.from({ length: Math.min(bins.length, Math.floor(2100 / binHz)) }, (_, i) => {
+    if (i * binHz < 72) return -1;
+    return Math.round(69 + 12 * Math.log2((i * binHz) / 440)) % 12;
+  });
+  const power = new Float32Array(12);
+  function spectrum() {
+    meter.getFloatFrequencyData(bins);
+    power.fill(0);
+    for (let i = 0; i < partials.length; i++) {
+      const pc = partials[i];
+      if (pc >= 0 && bins[i] > -98) power[pc] += 10 ** (bins[i] / 10);
+    }
+    return power;
+  }
   const samples = new Map<number, AudioBuffer>();
   const pending = new AbortController();
   const ready = Promise.all(
@@ -217,7 +231,9 @@ export function createPiano(
         bus.gain.setTargetAtTime(part === null || part === i || i === 3 ? 1 : 0.16, ctx.currentTime, 0.03),
       );
     },
+    spectrum,
     manual: pluck,
+    reverb: room.set,
     volume(level: number) {
       main.gain.setTargetAtTime(level, ctx.currentTime, 0.025);
     },

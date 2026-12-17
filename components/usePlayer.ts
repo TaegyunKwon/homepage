@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { defaultReverb } from './room';
 import { createPiano } from './piano';
 type Sound = 'ready' | 'loading' | 'blocked' | 'playing' | 'off' | 'error';
 
@@ -15,6 +16,7 @@ export function usePlayer(
   const piano = useRef<ReturnType<typeof createPiano>>();
   const progress = useRef(0);
   const sound = useRef<Sound>(initial);
+  const reverb = useRef(defaultReverb);
   const volume = useRef(0.65);
   const [status, setStatus] = useState<Sound>(initial);
   const change = useCallback((value: Sound) => {
@@ -40,6 +42,7 @@ export function usePlayer(
       change('loading');
       try {
         const instrument = createPiano(onNote, setStep, reset);
+        instrument.reverb(reverb.current);
         instrument.follow(mode.current);
         instrument.focus(focusedPart.current);
         piano.current = instrument;
@@ -111,6 +114,7 @@ export function usePlayer(
     progress,
     sound,
     volume,
+    reverb,
     status,
     stop,
     start,
