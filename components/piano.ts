@@ -1,25 +1,14 @@
-// One melody step per eighth of a viewport. The score reads in both directions.
-export const melody = [
-  72, 76, 79, 83, 81, 79, 76, 74, 72, 69, 72, 76, 79, 81, 84, 83, 81, 76, 74, 77, 81, 84, 86, 84, 83, 79,
-  76, 74, 72, 67, 69, 71, 72,
-];
-const chords = [
-  [36, 43, 52, 59, 62, 64],
-  [33, 40, 48, 55, 59, 64],
-  [41, 48, 57, 60, 64, 67],
-  [38, 45, 53, 57, 60, 64],
-  [40, 47, 55, 59, 62, 67],
-  [33, 40, 52, 55, 60, 64],
-  [41, 48, 52, 57, 60, 67],
-  [43, 50, 53, 57, 60, 62],
-];
+import { attacks, eighth, length, score } from './fugue';
+export { scoreIndex } from './fugue';
 const roots = Array.from({ length: 10 }, (_, i) => 36 + i * 6);
-const eighth = 60 / 84 / 2;
 
 export const isBlack = (key: number) => [1, 3, 6, 8, 10].includes(key % 12);
-export const scoreIndex = (position: number) => Math.round(position * 8);
 
-export function createPiano(onNote: (key: number, strength: number) => void) {
+export function createPiano(
+  onNote: (key: number, part: number, seconds: number) => void,
+  onStep: (step: number) => void,
+  reset?: () => void,
+) {
   const ctx = new AudioContext();
   const main = ctx.createGain();
   const room = ctx.createConvolver();
@@ -30,8 +19,14 @@ export function createPiano(onNote: (key: number, strength: number) => void) {
   }
   room.buffer = impulse;
   const wet = ctx.createGain();
-  wet.gain.value = 0.22;
+  wet.gain.value = 0.155;
   room.connect(wet).connect(main);
+  const channels = Array.from({ length: 4 }, () => {
+    const bus = ctx.createGain();
+    bus.connect(main);
+    bus.connect(room);
+    return bus;
+  });
   const limiter = ctx.createDynamicsCompressor();
   limiter.threshold.value = -13;
   limiter.ratio.value = 5;
@@ -45,66 +40,87 @@ export function createPiano(onNote: (key: number, strength: number) => void) {
       samples.set(root, await ctx.decodeAudioData(await response.arrayBuffer()));
     }),
   );
+
   let timer = 0,
     step = 0,
     next = 0,
-    cursor = 0;
+    cursor = 0,
+    switchAt = 0;
   let active = false,
-    disposed = false;
+    disposed = false,
+    followsScroll = true;
   let pendingKey: number | undefined;
-  let queue: number[] = [];
   const lights = new Set<number>();
+  const voices = new Set<GainNode>();
 
-  function play(key: number, when: number, level: number, length: number) {
+  function at(when: number, fn: () => void) {
+    const id = window.setTimeout(
+      () => {
+        lights.delete(id);
+        if (active) fn();
+      },
+      (when - ctx.currentTime) * 1000,
+    );
+    lights.add(id);
+  }
+
+  function play(key: number, when: number, level: number, seconds: number, part = 3) {
     const root = Math.max(36, Math.min(90, Math.round(key / 6) * 6));
     const voice = ctx.createBufferSource();
     voice.buffer = samples.get(root)!;
     voice.playbackRate.value = 2 ** ((key - root) / 12);
     const envelope = ctx.createGain();
+    envelope.gain.value = 0;
     envelope.gain.setValueAtTime(level, when);
-    envelope.gain.setTargetAtTime(0.0001, when + length, 0.21);
+    envelope.gain.setTargetAtTime(0.0001, when + seconds, part === 3 ? 0.15 : 0.042);
+    voices.add(envelope);
+    voice.onended = () => voices.delete(envelope);
     const pan = ctx.createStereoPanner();
-    pan.pan.value = (key - 60) / 80;
+    pan.pan.value = (key - 60) / 115 + [0.12, 0, -0.12, 0][part];
     voice.connect(envelope).connect(pan);
-    pan.connect(main);
-    pan.connect(room);
+    pan.connect(channels[part]);
     voice.start(when);
-    voice.stop(when + length + 1.35);
-    const light = window.setTimeout(
-      () => {
-        lights.delete(light);
-        if (active) onNote(key, level);
-      },
-      (when - ctx.currentTime) * 1000,
-    );
-    lights.add(light);
+    voice.stop(when + seconds + 0.85);
+    at(when, () => onNote(key, part, seconds));
+  }
+
+  function jump(target: number) {
+    cursor = target;
+    switchAt = 0;
+    if (!active) return;
+    reset?.();
+    const now = ctx.currentTime;
+    lights.forEach((id) => clearTimeout(id));
+    lights.clear();
+    for (const gain of Array.from(voices)) {
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setTargetAtTime(0, now, 0.012);
+    }
+    step = target;
+    next = now + 0.035;
+    // A seek inside a sustained bass pedal needs the remainder of that note.
+    for (const n of score) {
+      if (n.step >= target) break;
+      if (n.step + n.duration > target)
+        play(n.pitch, next, n.level * 0.8, (n.step + n.duration - target) * eighth, n.part);
+    }
   }
 
   function tick() {
     if (!active) return;
-    next = Math.max(next, ctx.currentTime + 0.008);
-    while (next < ctx.currentTime + 0.09) {
-      const bar = Math.floor(step / 8) % chords.length;
-      const beat = step % 8;
-      const chord = chords[bar];
-      const pattern = bar % 2 ? [0, 1, 2, 4, -1, 3, 2, 1] : [0, 1, 2, 3, 5, -1, 4, 2];
-      const part = pattern[beat];
-      if (part >= 0)
-        play(
-          chord[part],
-          next,
-          (beat === 0 ? 0.32 : 0.205) * (queue.length ? 0.76 : 1),
-          beat === 0 ? 2.3 : 1.05,
-        );
-      if (beat === 3 || beat === 6) play(chord[beat === 3 ? 2 : 3], next + 0.018, 0.105, 0.85);
-      // Catch up to a fast swipe with two sixteenths, never a burst of simultaneous attacks.
-      const count = queue.length > 2 ? 2 : queue.length;
-      for (let i = 0; i < count; i++) {
-        const index = queue.shift()!;
-        play(melody[index], next + (i * eighth) / 2, 0.52, 0.95);
+    if (switchAt && ctx.currentTime >= switchAt) jump(cursor);
+    next = Math.max(next, ctx.currentTime + 0.006);
+    while (next < ctx.currentTime + 0.085) {
+      const current = step;
+      at(next, () => onStep(current));
+      for (const n of attacks[current]) {
+        play(n.pitch, next, n.level, n.duration * eighth * 0.97, n.part);
       }
       next += eighth;
-      step++;
+      if (++step === length) {
+        step = 0;
+        next += 1.5;
+      }
     }
   }
 
@@ -119,27 +135,31 @@ export function createPiano(onNote: (key: number, strength: number) => void) {
       main.gain.value = volume;
       pendingKey = key;
       cursor = index;
-      queue = key == null ? [index] : [];
       await Promise.all([ctx.resume(), ready]);
       if (disposed || active) return;
       active = true;
-      if (pendingKey != null) play(pendingKey, ctx.currentTime, 0.58, 1.25);
-      next = ctx.currentTime + 0.02;
+      jump(cursor);
+      if (pendingKey != null) play(pendingKey, ctx.currentTime, 0.58, 0.72);
       tick();
-      timer = window.setInterval(tick, 30);
+      timer = window.setInterval(tick, 24);
     },
     move(index: number) {
-      if (cursor === index) return;
-      const direction = Math.sign(index - cursor);
-      if (queue.length && Math.sign(index - queue[0]) !== direction) queue = [];
-      while (cursor !== index) {
-        cursor += direction;
-        queue.push(cursor);
-      }
-      queue = queue.slice(-5);
+      if (!followsScroll || index === cursor) return;
+      cursor = index;
+      if (active) switchAt = ctx.currentTime + 0.125;
+    },
+    seek: jump,
+    follow(enabled: boolean) {
+      followsScroll = enabled;
+      switchAt = 0;
+    },
+    focus(part: number | null) {
+      channels.forEach((bus, i) =>
+        bus.gain.setTargetAtTime(part === null || part === i || i === 3 ? 1 : 0.16, ctx.currentTime, 0.03),
+      );
     },
     manual(key: number) {
-      if (active) play(key, ctx.currentTime, 0.58, 1.25);
+      if (active) play(key, ctx.currentTime, 0.58, 0.72);
       else pendingKey = key;
     },
     volume(level: number) {

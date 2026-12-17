@@ -44,10 +44,10 @@
 .count { font: 13px var(--font-geist-mono),monospace; justify-self: end; gap: 15px; color: #929897; }
 .count strong { font-weight: 500; color: white; }
 .count span { width: 60px; height: 1px; background: #ffffff56; }
-.keyboard { display: flex; width: clamp(280px,23vw,440px); height: clamp(44px,3.65vw,70px); touch-action: none; user-select: none; }
+.keyboard { display: flex; width: clamp(320px,29vw,500px); height: clamp(44px,3.65vw,70px); touch-action: none; user-select: none; }
 .keyboard button { border-radius: 2px; }
 .keyboard .white { flex: 1; background: #e6e6dd; box-shadow: inset 0 -4px #b6b6ae; border: .5px solid #171919; }
-.keyboard .black { height: 61%; width: 3%; margin: 0 -1.5%; z-index: 1; background: #101111; box-shadow: inset 0 -3px #333, 1px 1px 2px #0005; }
+.keyboard .black { height: 61%; width: 2%; margin: 0 -1%; z-index: 1; background: #101111; box-shadow: inset 0 -3px #333, 1px 1px 2px #0005; }
 .keyboard button:is(:hover,:active) { background: var(--mint); }
 @media (max-width: 850px) {
   .scroll { gap: 10px; font-size: 12px; }

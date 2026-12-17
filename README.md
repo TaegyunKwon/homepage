@@ -49,9 +49,11 @@ The website build checks that `cv/publications.tex` matches the shared data. Com
 
 ## Interactive homepage
 
-The home route pairs five portfolio sections with a scrolling piano. The inner pages share its navigation, with an opt-in piano that follows reading progress. Edit the text in `app/page.tsx`, the score and scheduler in `components/piano.ts`, and the 3D poses in `components/stage.ts`. The current score spans four transitions of eight steps each. Keep the section count, number of poses and score length in sync.
+The five sections cue bars 1, 21, 47, 62 and 96 of Shostakovich’s Fugue in A major, Op. 87 No. 7. Shorter movements cue intermediate entries. Use a wheel, touch scroll or **Scroll to play** to start. If playback is blocked, press **Tap to play**. On inner pages, sound is opt-in.
 
-Use a wheel, touch scroll, or **Scroll to play** to start. If the browser blocks playback, press **Tap to play**. Scrolling back through the same positions should retrace the melody while the accompaniment keeps time. Check the onscreen keyboard, volume, mute and navigation away from the page. Browsers without WebGL 2 show a still render from the opening scene.
+Open the arrow next to the sound button. Turn off **Follow scroll** and choose **↺ Start** to hear all 99 bars in order. Select a voice to bring it forward and select it again to restore balance. The triangle shows the inferred triad. Rings mark sounding pitch classes. See the [analysis and reproduction notes](analysis/fugue.md) for the source, method and distribution caveat.
+
+Edit text in `app/page.tsx`, scroll cues and explanations in `components/fugue.ts`, Web Audio scheduling in `components/piano.ts` and the 3D poses in `components/stage.ts`. The generated score in `data/fugue.json` uses eighth notes for offsets and durations. Each event stores offset within the bar, voice, MIDI pitch, duration and velocity. Browsers without WebGL 2 show a still render.
 
 The piano samples come from Alexander Holm’s Salamander Grand Piano V3. See [credits and modifications](public/piano/credits.txt).
 

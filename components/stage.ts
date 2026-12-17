@@ -1,3 +1,4 @@
+import { colors } from './fugue';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { isBlack } from './piano';
@@ -35,7 +36,7 @@ const points = Array.from({ length: whiteCount * 2 }, (_, i) => {
 export function createStage(
   canvas: HTMLCanvasElement,
   progress: { current: number },
-  strikes: Map<number, number>,
+  strikes: Map<number, { until: number; part: number }>,
 ) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: true });
   if (!gl) return () => {};
@@ -54,13 +55,13 @@ export function createStage(
 
   const geo = new RoundedBoxGeometry(1, 1, 1, 2, 0.062);
   // Shade the undercut and the back of the key, where the black keys cast a shadow.
-  const colors = [];
+  const shades = [];
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const shade = (0.77 + 0.44 * pos.getZ(i)) * (0.7 + 0.6 * pos.getY(i));
-    colors.push(shade, shade, shade);
+    shades.push(shade, shade, shade);
   }
-  geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  geo.setAttribute('color', new T.Float32BufferAttribute(shades, 3));
   const material = new T.MeshPhongMaterial({ vertexColors: true, shininess: 64, specular: 0x42484b });
   const keys = new T.InstancedMesh(geo, material, whiteCount * 2);
   keys.frustumCulled = false;
@@ -68,6 +69,7 @@ export function createStage(
   const dummy = new T.Object3D();
   const ivory = new T.Color(0xfffef5),
     ebony = new T.Color(0x101014);
+  const voices = [...colors, '#ffffff'].map((c) => new T.Color(c));
   const mint = new T.Color(0x34ff9e),
     color = new T.Color();
   const frame = new T.Matrix4(),
@@ -124,6 +126,7 @@ export function createStage(
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const portrait = matchMedia('(max-width: 720px) and (orientation: portrait), (max-aspect-ratio: 4/5)');
   let last = -1;
+  let hadStrikes = false;
   function resize() {
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
@@ -150,7 +153,8 @@ export function createStage(
     raf = requestAnimationFrame(draw);
     const p = progress.current;
     const moving = Math.abs(p - last) > 0.0001;
-    if (!moving && ((motion.matches && !strikes.size) || time - previous < 33)) return;
+    if (!moving && ((motion.matches && !strikes.size && !hadStrikes) || time - previous < 33)) return;
+    hadStrikes = strikes.size > 0;
     previous = time;
     last = p;
     const section = Math.min(3, Math.floor(p)),
@@ -192,20 +196,21 @@ export function createStage(
       );
       // Center the playable octaves on the foreground bend.
       const key = i - 60;
-      const pulse = Math.max(0, 1 - (time - (strikes.get(key) ?? -2000)) / 820);
-      const energy = strikes.size ? pulse : key === 72 ? 0.95 : key === 48 ? 0.68 : 0;
+      const strike = strikes.get(key);
+      const pulse = strike ? T.MathUtils.clamp(1 + (strike.until - time) / 160, 0, 1) : 0;
+      const energy = strikes.size ? pulse : key === 69 ? 0.95 : key === 61 ? 0.82 : key === 52 ? 0.68 : 0;
       dummy.position.addScaledVector(y, -0.24 * unit * energy);
       dummy.updateMatrix();
       keys.setMatrixAt(i, dummy.matrix);
       color
         .copy(black ? ebony : ivory)
         .multiplyScalar(0.16 + t ** 1.4 * 1.05)
-        .lerp(mint, energy);
+        .lerp(strike ? voices[strike.part] : mint, energy);
       keys.setColorAt(i, color);
       keys.count = i + 1;
     }
     strikes.forEach((when, key) => {
-      if (time - when > 900) strikes.delete(key);
+      if (time - when.until > 165) strikes.delete(key);
     });
     keys.instanceMatrix.needsUpdate = true;
     keys.instanceColor!.needsUpdate = true;

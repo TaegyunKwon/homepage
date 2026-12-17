@@ -50,3 +50,31 @@
  .header[data-home=false] {display:flex;flex-wrap:wrap;justify-content:space-between;padding-top:8px;height:100px}
  .header[data-home=false] nav {width:100%;order:3;justify-content:space-between;font-size:13px}
 }
+.now { font:11px var(--mono); color:var(--mint); margin-right:9px; min-width:72px; }
+.header .popover {width:min(346px,90vw);padding:20px 22px;max-height:calc(100dvh - 107px);overflow:auto;overscroll-behavior:contain;box-shadow:0 20px 54px #0008;z-index:10;color:var(--paper);background:#121817fa;}
+.popover h2 {font-size:21px;font-weight:500;line-height:1.3;margin:0;}
+.popover p {margin:4px 0 0;color:var(--soft);font-size:13px;}
+.popover .close {font-size:24px;align-self:flex-start;line-height:1.2;padding:0 4px;}
+.row,.transport,.links,.follow,.diagram {display:flex;align-items:center;gap:12px;}
+.row,.links {justify-content:space-between;font-size:12px;}
+.diagram {margin:16px 0;background:#080a0b;border-radius:10px;padding:8px;gap:20px;}
+.diagram svg {width:45%;}
+.diagram strong {font:28px var(--font-geist-sans);letter-spacing:-.04em;}
+.diagram small {color:var(--subtle);font:11px var(--mono);}
+.popover input {margin:0;flex:1;min-width:0;width:auto;cursor:pointer;accent-color:var(--mint);}
+.transport {margin:16px 0;font:12px var(--mono);}
+.transport button,.row button {color:var(--mint);}
+.popover .transport button {width:42px;text-align:left;}
+.popover select {font-size:13px;background:#1b2221;border:1px solid #ffffff30;border-radius:6px;padding:7px;max-width:75%;}
+.popover .note {margin-top:12px;line-height:1.55;min-height:5em;}
+.follow {margin:14px 0;cursor:pointer;font-size:12px;}
+.follow input {flex:none;width:15px;height:15px;}
+.links {margin-top:16px;border-top:1px solid var(--line);padding-top:12px;gap:5px;}
+@media(max-width:1050px){.header[data-home] .now{min-width:0;font-size:10px;}}
+@media(min-width:721px) and (max-width:930px), (max-width:360px), (max-height:600px) and (orientation:landscape){.now{display:none;}}
+@media(max-width:720px),(max-aspect-ratio:4/5){.header .popover {right:-1vw;max-height:calc(100dvh - 84px);}}
+.voices {display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--soft);}
+.voices button {padding:7px 6px;border-radius:6px;}
+.voices button[aria-pressed=true] {box-shadow:inset 0 0 0 1px currentColor;background:#ffffff0e;}
+.voices button:hover {background:#ffffff12;}
+@media(max-width:360px){.voices button {padding-inline:2px;}.diagram {gap:10px;}.header .popover {padding:16px;}}

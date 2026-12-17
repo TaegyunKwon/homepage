@@ -3,6 +3,8 @@ import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { usePlayer } from './usePlayer';
+import FuguePanel from './FuguePanel';
+import { harmony } from './fugue';
 import { scoreIndex } from './piano';
 import styles from '../styles/Header.module.css';
 
@@ -13,8 +15,8 @@ export default function Header() {
 
 function lightNotes(pitch: number) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  document.querySelectorAll(`[data-midi="${pitch}"]`).forEach(note => {
-    note.animate([{fill: '#fff', opacity: 1}, {}], {duration: 650});
+  document.querySelectorAll(`[data-midi="${pitch}"]`).forEach((note) => {
+    note.animate([{ fill: '#fff', opacity: 1 }, {}], { duration: 650 });
   });
 }
 
@@ -36,7 +38,7 @@ function ReadingHeader() {
 }
 
 export function SiteHeader({ player }: { player: ReturnType<typeof usePlayer> }) {
-  const { status, volume, piano, start, stop } = player;
+  const { status, step, start, stop } = player;
   const pathname = usePathname();
   const home = pathname === '/';
   const [open, setOpen] = useState(false);
@@ -101,35 +103,18 @@ export function SiteHeader({ player }: { player: ReturnType<typeof usePlayer> })
         </button>
         <button
           className={styles.expand}
-          aria-label="Volume and piano credits"
+          aria-label="Fugue analysis, playback and volume"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
         >
+          <span className={styles.now}>
+            {status === 'playing' ? `m. ${Math.floor(step / 8) + 1} · ${harmony(step).symbol}` : 'Op. 87/7'}
+          </span>
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
             <path stroke="currentColor" d="m2 5 5 5 5-5" />
           </svg>
         </button>
-        {open && (
-          <div className={styles.popover}>
-            <label>
-              Volume
-              <input
-                type="range"
-                min="0"
-                max="1"
-                step=".01"
-                defaultValue={volume.current}
-                onChange={(e) => {
-                  volume.current = Number(e.target.value);
-                  piano.current?.volume(volume.current);
-                }}
-              />
-            </label>
-            <a href="/piano/credits.txt" target="_blank" rel="noopener noreferrer">
-              Piano by Alexander Holm ↗
-            </a>
-          </div>
-        )}
+        {open && <FuguePanel player={player} close={() => setOpen(false)} />}
       </div>
     </header>
   );
