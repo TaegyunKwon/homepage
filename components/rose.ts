@@ -28,8 +28,8 @@ void main(){
   radiance=channel*intensity;
 }`;
 
-// Bake the coloured glass once. The larger cells supply a tint, the
-// smaller ones model local transmission. Alpha stores the aperture.
+// Bake a neutral transmission map once. Two scales of glass facets
+// break up the reflection without introducing unrelated colours.
 const windowMask = `#version 300 es
 precision highp float;
 in vec2 uv;
@@ -73,15 +73,13 @@ void main(){
   pane+=oval(mid-vec2(0.,.588),vec2(.023,.043),.5);
   float glass=exp(-4.2*a.z*a.z)*(.053+1.89*pow(a.r,3.))*(.13+1.05*b.r*b.r);
 
-  vec3 gold=vec3(1.,.46,.056);
-  vec3 blue=vec3(.078,.214,1.);
-  vec3 jade=vec3(.31,.94,.13);
-  vec3 jewel=b.g<.48 ? gold : (b.g<.72 ? blue : (b.g<.89 ? jade : vec3(.95,.095,.02)));
-  result=vec4(jewel*glass*pane*pane,pane);
+  // Vary transmission, not hue. The played notes supply all local colour.
+  float transmission=mix(.48,1.,b.g)*glass*pane*pane;
+  result=vec4(vec3(transmission),1.);
 }`;
 
 // The optical axis of each pitch is a point. Combine the octave-folded
-// spectra in linear light, then sample the same glass at three focal widths.
+// spectra in linear light, then sample the same glass at several focal widths.
 const illuminate = `#version 300 es
 precision highp float;
 uniform sampler2D mask;
@@ -98,30 +96,36 @@ void main(){
   float dust=dot(threads,vec3(1.));
   vec3 field=vec3(0.);
   float energy=0.;
+  float reflected=0.;
   for(int i=0;i<12;i++){
     vec3 c=lamp[i].rgb;
     float e=max(c.r,max(c.g,c.b));
     vec2 d=p-origin[i]*1.27;
     float r=dot(d,d);
-    float broad=exp2(-6.3*r);
+    float broad=exp2(-5.15*r);
     float inner=broad*broad*broad*broad;
-    float dose=e*(.18*broad+.89*inner)+lamp[i].a*(.56*inner+1.2*inner*inner);
+    float dose=e*(.08*broad+.86*inner)+lamp[i].a*(.56*inner+1.2*inner*inner);
     field+=c*(dose/max(e,.0001));
     energy+=dose;
+    reflected+=(.69*e+.31*lamp[i].a)*broad;
   }
   vec3 hue=max(vec3(0.),field/max(energy,.0001));
   vec3 ink=mat3(vec3(.96,.73,.46),vec3(.18,.46,.74),vec3(.35,.32,.68))*threads;
   vec3 light=ink*.048*breath+vec3(.14,.096,.072)*dust*dust;
   vec2 st=p/2.4+.5;
-  vec4 pane=.24*textureLod(glass,st,0.9)+.49*textureLod(glass,st,2.15)
-             +.27*textureLod(glass,st,3.5);
-  vec3 jewel=pane.rgb;
-  float gain=dot(jewel,vec3(.68,.74,.77));
-  vec3 warm=vec3(1.,.43,.14);
-  vec3 lightThrough=2.45*jewel+(.64*hue+.24*warm)*gain;
-  vec3 spill=(.028+.032*dust+.093*pane.a)*(.14*hue+.86*warm);
+  // Coloured detail stays close to the glass. The wall scatters more
+  // light farther out, so successive notes share a warm penumbra.
+  float detail=.18*textureLod(glass,st,1.).r+.44*textureLod(glass,st,2.3).r
+               +.38*textureLod(glass,st,3.45).r;
+  vec3 amber=vec3(1.,.47,.162);
+  vec3 copper=vec3(1.,.33,.12);
+  float halo=textureLod(glass,st,4.6).r+.8*textureLod(glass,st,5.6).r;
+  vec3 direct=detail*(vec3(1.21,.88,.55)+1.73*hue);
+  direct+=dust*(.048+.14*hue);
+  vec3 spill=amber*1.65*halo+copper*.023;
   float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
-  light+=energy*(lightThrough+spill)*(1.+.28*grain);
+  reflected=reflected/(1.+.22*reflected);
+  light+=(direct*energy+spill*reflected)*(1.+.19*grain);
   vec3 rgb=1.-exp(-light);
   vec3 color=mix(12.92*rgb,1.055*pow(rgb,vec3(1./2.4))-.055,step(.0031308,rgb));
   result=vec4(color,max(color.r,max(color.g,color.b)));
@@ -223,7 +227,7 @@ export function createRose(canvas: HTMLCanvasElement) {
 // Without WebGL, stamp a cached group of coloured flecks for each pitch.
 function flat(ctx: CanvasRenderingContext2D) {
   const seed = constellation(12 * 130);
-  const tints = ['255,195,103', '250,164,82', '103,156,249', '159,231,96', '253,102,57'];
+  const tints = new Set<number>();
   const panes = circle.map((_, pc) => {
     const tile = document.createElement('canvas');
     tile.width = 272;
@@ -245,12 +249,12 @@ function flat(ctx: CanvasRenderingContext2D) {
               : [80, 77, 21, 34];
       const u = x + Math.sin(a) * r * w,
         v = y + Math.cos(a) * r * h;
-      const color = tints[Math.floor(seed[n + 2] * tints.length)];
-      const size = 6 + seed[n + 3] * 10;
+      const power = 0.28 + 0.49 * seed[n + 2];
+      const size = 7 + seed[n + 3] * 15;
       const glow = brush.createRadialGradient(u, v, 0, u, v, size);
-      glow.addColorStop(0, 'rgba(' + color + ',.74)');
-      glow.addColorStop(0.45, 'rgba(' + color + ',.29)');
-      glow.addColorStop(1, 'rgba(' + color + ',0)');
+      glow.addColorStop(0, 'rgba(255,255,255,' + power + ')');
+      glow.addColorStop(0.45, 'rgba(255,255,255,' + power * 0.34 + ')');
+      glow.addColorStop(1, 'rgba(255,255,255,0)');
       brush.fillStyle = glow;
       brush.fillRect(u - size, v - size, size * 2, size * 2);
     }
@@ -276,17 +280,30 @@ function flat(ctx: CanvasRenderingContext2D) {
       ctx.translate(x * 1.27, y * 1.27);
       ctx.rotate((i * Math.PI) / 6);
       if (power > 0) {
-        const tint = Array.from(lamps.subarray(k, k + 3), (v, j) =>
-          Math.round([149, 96, 63][j] + 106 * Math.max(0, v / e)),
-        ).join(',');
-        const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 0.51);
-        glow.addColorStop(0, 'rgba(' + tint + ',.45)');
+        // All octaves of a pitch share one spectrum. Tint the tile on
+        // first use, after the pitch's normalized colour is available.
+        if (!tints.has(i)) {
+          const tile = panes[i];
+          const brush = tile.getContext('2d')!;
+          const rgb = Array.from(lamps.subarray(k, k + 3), (v, j) =>
+            Math.min(255, Math.round([169, 143, 120][j] + 117 * Math.max(0, v / e))),
+          ).join(',');
+          brush.resetTransform();
+          brush.globalCompositeOperation = 'source-in';
+          brush.fillStyle = 'rgb(' + rgb + ')';
+          brush.fillRect(0, 0, tile.width, tile.height);
+          tints.add(i);
+        }
+        const tint = '248,152,79';
+        const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 0.76);
+        glow.addColorStop(0, 'rgba(' + tint + ',.56)');
+        glow.addColorStop(0.42, 'rgba(' + tint + ',.21)');
         glow.addColorStop(1, 'rgba(' + tint + ',0)');
         ctx.fillStyle = glow;
         ctx.globalAlpha = power;
-        ctx.fillRect(-0.51, -0.51, 1.02, 1.02);
+        ctx.fillRect(-0.76, -0.76, 1.52, 1.52);
       }
-      ctx.globalAlpha = 0.08 * breath + 0.88 * power;
+      ctx.globalAlpha = 0.035 * breath + 0.81 * power;
       ctx.drawImage(panes[i], -0.34, -0.57, 0.68, 1.14);
       ctx.restore();
     });
