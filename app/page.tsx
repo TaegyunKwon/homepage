@@ -8,7 +8,7 @@ const chapters = [
     label: '',
     description: (
       <>
-        I believe music is something
+        I believe <em>music</em> is something
         <br />
         we can understand.
       </>
@@ -19,8 +19,8 @@ const chapters = [
     label: '02 / Background',
     description: (
       <>
-        I studied physics and music computing at KAIST. Today I’m a music AI researcher, an amateur
-        pianist, and the CEO of <Link href="/projects#sori">SORI</Link>.
+        I’m drawn to the choices a score leaves open. At <Link href="/projects#sori">SORI</Link>,
+        I’m building musical intelligence.
       </>
     ),
     href: '/about',
@@ -66,15 +66,20 @@ export default function Home() {
           <div className={styles.copy}>
             {label && <p className={styles.label}>{label}</p>}
             {href ? (
-              <h2 id={`title-${index}`} className={styles.heading}>
-                {title}
-              </h2>
+              <>
+                <h2 id={`title-${index}`} className={styles.heading}>
+                  {title}
+                </h2>
+                <p className={styles.detail}>{description}</p>
+              </>
             ) : (
-              <h1 id="title-0" className={styles.title}>
-                Taegyun <em>Kwon</em>
-              </h1>
+              <>
+                <h1 id="title-0" className={styles.statement}>
+                  {description}
+                </h1>
+                <p className={styles.byline}>{title}</p>
+              </>
             )}
-            <p className={href ? styles.detail : styles.role}>{description}</p>
             {href && (
               <Link className={styles.action} href={href}>
                 {action} <span aria-hidden="true">↗</span>

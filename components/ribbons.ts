@@ -1,3 +1,4 @@
+import { screen, shaderProgram } from './shader';
 import { circle } from './triangle';
 import type { createLight } from './light';
 
@@ -20,7 +21,7 @@ type Layer = {
 // Four stable coordinates per grain. Resizing the viewport samples a
 // prefix of the same cloud, never a freshly randomised frame.
 const grains = 24000;
-function constellation(count: number) {
+export function constellation(count: number) {
   let state = 234079;
   const data = new Float32Array(count * 4);
   for (let i = 0; i < data.length; i++) {
@@ -66,7 +67,7 @@ void main(){
   float intensity=(.065+.18*fringe+.31*rare)*envelope*(1.-.57*depth);
   radiance=channel*intensity;
 }`;
-const dust = `#version 300 es
+export const dust = `#version 300 es
 precision highp float;
 in vec3 radiance;
 out vec4 result;
@@ -74,12 +75,6 @@ void main(){
   vec2 point=gl_PointCoord*2.-1.;
   float r2=dot(point,point);
   result=vec4(radiance*exp2(-4.5*r2)*(1.-smoothstep(.7,1.,r2)),1.);
-}`;
-const screen = `#version 300 es
-out vec2 uv;
-void main(){
-  uv=vec2(gl_VertexID==1?2.:0.,gl_VertexID==2?2.:0.);
-  gl_Position=vec4(uv*2.-1.,0.,1.);
 }`;
 const mixLight = `#version 300 es
 precision highp float;
@@ -122,25 +117,8 @@ void main(){
 }`;
 
 function accelerated(gl: WebGL2RenderingContext, count: number): Layer {
-  function compile(type: number, src: string) {
-    const shader = gl.createShader(type)!;
-    gl.shaderSource(shader, src);
-    gl.compileShader(shader);
-    return shader;
-  }
-  function program(v: string, f: string) {
-    const p = gl.createProgram()!;
-    for (const shader of [compile(gl.VERTEX_SHADER, v), compile(gl.FRAGMENT_SHADER, f)]) {
-      gl.attachShader(p, shader);
-      gl.deleteShader(shader);
-    }
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS))
-      throw new Error(gl.getProgramInfoLog(p) ?? 'Shader error');
-    return p;
-  }
-  const layer = program(vertex, dust),
-    output = program(screen, mixLight);
+  const layer = shaderProgram(gl, vertex, dust),
+    output = shaderProgram(gl, screen, mixLight);
   const channel = gl.getUniformLocation(layer, 'channel'),
     wave = gl.getUniformLocation(layer, 'wave'),
     viewport = gl.getUniformLocation(layer, 'viewport'),

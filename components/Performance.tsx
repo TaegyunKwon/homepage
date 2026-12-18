@@ -4,9 +4,11 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { harmony } from './fugue';
+import { createMemory } from './memory';
 import { createLight } from './light';
 import { SiteHeader } from './Header';
 import header from '../styles/Header.module.css';
+import type { KeyGate } from './piano';
 import { usePlayer } from './usePlayer';
 import { createStage, type Strike } from './stage';
 import styles from '../styles/Home.module.css';
@@ -19,24 +21,45 @@ export default function Performance({ children }: { children: React.ReactNode })
   const home = usePathname() === '/';
   const surface = useRef<HTMLCanvasElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const pitchLabel = useRef<HTMLDivElement>(null);
+  const [memory] = useState(createMemory);
   const [spectrum] = useState(createLight);
   const strikes = useRef(new Map<number, Strike>());
   const measure = useRef(0);
-  const reset = useCallback(() => strikes.current.clear(), []);
+  const reset = useCallback(() => {
+    memory.clear();
+    strikes.current.clear();
+    spectrum.releaseKeys(performance.now());
+  }, [spectrum, memory]);
   const onNote = useCallback(
-    (note: number, part: number, seconds: number, level: number) => {
+    (
+      note: number,
+      part: number,
+      seconds: number,
+      level: number,
+      pedal: number,
+      index?: number,
+      gate?: KeyGate,
+    ) => {
       const start = performance.now();
       // Deposit every onset, even if two voices strike the same note in one frame.
-      spectrum.expose(note, level, seconds, start);
+      if (index != null) memory.record(index, level, start);
+      const voice = spectrum.expose(note, level, seconds, start, pedal);
+      const strike = { part, start, until: start + seconds * 1000 };
+      if (gate)
+        gate.shorten = (duration) => {
+          voice.held = Math.min(voice.held, duration);
+          strike.until = start + voice.held * 1000;
+        };
       const roll = document.querySelector('[data-piano-roll]');
       if (roll && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
         roll.querySelectorAll(`[data-midi="${note}"]`).forEach((key) => {
           key.animate([{ fill: '#fff', opacity: 1 }, {}], { duration: 650 });
         });
       }
-      strikes.current.set(note, { part, start, until: start + seconds * 1000 });
+      strikes.current.set(note, strike);
     },
-    [spectrum],
+    [spectrum, memory],
   );
   const player = usePlayer('ready', onNote, reset);
   const { piano, start, step } = player;
@@ -47,14 +70,16 @@ export default function Performance({ children }: { children: React.ReactNode })
     return createStage(
       surface.current!,
       canvas.current!,
+      pitchLabel.current!,
       measure,
       spectrum,
+      memory,
       strikes.current,
       start,
       () => piano.current?.spectrum(),
       () => piano.current?.position(),
     );
-  }, [start, piano, spectrum]);
+  }, [start, piano, spectrum, memory]);
   return (
     <Player.Provider value={player}>
       <div className={styles.instrument} data-reading={!home}>
@@ -75,6 +100,16 @@ export default function Performance({ children }: { children: React.ReactNode })
             if (e.detail === 0) start(4);
           }}
         />
+        <div ref={pitchLabel} className={styles.pitchLabel} aria-hidden="true">
+          <span>
+            <em />
+            <small />
+          </span>
+          <div>
+            <span /> Hz<i>·</i>
+            <span /> nm
+          </div>
+        </div>
       </div>
       <SiteHeader player={player} />
       {children}

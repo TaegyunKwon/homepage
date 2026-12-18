@@ -121,7 +121,7 @@ export function harmony(step: number) {
   };
 }
 
-export const score = bars.flatMap(({ notes }, i) =>
+const written = bars.flatMap(({ notes }, i) =>
   notes.map(([offset, part, pitch, duration, velocity]) => {
     const entry = subjects.find(([b]) => i >= b - 1 && i < b + 3);
     // In bar 47 the middle voice hands the subject to the upper voice.
@@ -130,6 +130,7 @@ export const score = bars.flatMap(({ notes }, i) =>
     return { step: i * 8 + offset, part, pitch, duration, level };
   }),
 );
+export const score = written.map((note, index) => ({ ...note, index }));
 export const attacks = Array.from({ length }, () => [] as typeof score);
 export const sounding = Array.from({ length }, () => new Set<number>());
 for (const note of score) {
