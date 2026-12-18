@@ -19,8 +19,8 @@ const chapters = [
     label: '02 / Background',
     description: (
       <>
-        I studied physics and music computing at KAIST. Today I’m a music AI researcher, an amateur
-        pianist, and the CEO of <Link href="/projects#sori">SORI</Link>.
+        I’m drawn to the choices a score leaves open. I explore them at the piano and in my
+        research at <Link href="/projects#sori">SORI</Link>.
       </>
     ),
     href: '/about',
