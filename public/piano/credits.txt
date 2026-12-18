@@ -1,3 +1,10 @@
+Music
+Dmitri Shostakovich, Fugue in A major, Op. 87 No. 7
+Note and tempo data adapted from the Kuhmann / Disklavier World collection.
+https://www.alexanderpeppe.com/midi/320-shostakovich-op-87-fugue-07-bd446d1b/
+Timing, dynamics and phrasing are rendered in the browser.
+
+Piano samples
 Salamander Grand Piano V3 by Alexander Holm
 https://archive.org/details/SalamanderGrandPianoV3
 Creative Commons Attribution 3.0

@@ -82,4 +82,4 @@ SORI의 `piano_analysis`에서 `syntax`와 `relations`를 실행했다. 전체 �
 python3 scripts/prepare-fugue.py reference.mid
 ```
 
-원곡과 MIDI의 공개 재배포 허가 여부는 확인하지 않았다. 현재는 내부 검토용이다.
+사이트는 위 MIDI에서 추출한 음표와 템포 데이터를 브라우저에서 연주한다. 원곡과 MIDI의 공개 재배포 허가 여부는 확인하지 못했다.
