@@ -1,0 +1,22 @@
+Music
+Dmitri Shostakovich, Fugue in A major, Op. 87 No. 7
+Note and tempo data adapted from the Kuhmann / Disklavier World collection.
+https://www.alexanderpeppe.com/midi/320-shostakovich-op-87-fugue-07-bd446d1b/
+Timing, dynamics and phrasing are rendered in the browser.
+
+Piano samples
+Salamander Grand Piano V3 by Alexander Holm
+https://archive.org/details/SalamanderGrandPianoV3
+Creative Commons Attribution 3.0
+https://creativecommons.org/licenses/by/3.0/
+
+Source files from @audio-samples/piano-mp3-velocity6 1.0.5.
+Selected samples trimmed, peak normalized, faded out and re-encoded for the web.
+
+Light and colour
+CIE 2019, Colour-matching functions of CIE 1931 standard colorimetric
+observer, International Commission on Illumination (CIE), Vienna, AT.
+https://doi.org/10.25039/CIE.DS.xvudnb9b
+Twelve wavelength samples selected at 1 nm resolution and converted to
+JSON. The adapted table is shared under Creative Commons BY-SA 4.0.
+https://creativecommons.org/licenses/by-sa/4.0/

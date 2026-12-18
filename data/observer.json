@@ -1,0 +1,19 @@
+{
+  "source": "CIE 2019, Colour-matching functions of CIE 1931 standard colorimetric observer, International Commission on Illumination (CIE), Vienna, AT. https://doi.org/10.25039/CIE.DS.xvudnb9b",
+  "license": "CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/",
+  "changes": "Selected 12 rows by wavelength (nm) at 1 nm resolution, converted to JSON. This table is shared under the same license.",
+  "xyz": {
+    "390": [0.004243, 0.00012, 0.02005001],
+    "414": [0.069212, 0.001935323, 0.3307985],
+    "438": [0.3431213, 0.02045392, 1.7098745],
+    "464": [0.2604227, 0.07091109, 1.564528],
+    "492": [0.0241444, 0.2267345, 0.4161836],
+    "521": [0.07163501, 0.7281852, 0.07320899],
+    "552": [0.464336, 0.9980983, 0.0073816],
+    "585": [0.9786, 0.8163, 0.0014],
+    "620": [0.8544499, 0.381, 0.00019],
+    "657": [0.1959232, 0.07282552, 0.0],
+    "696": [0.01479064, 0.005343059, 0.0],
+    "737": [0.000862433, 0.00031144, 0.0]
+  }
+}

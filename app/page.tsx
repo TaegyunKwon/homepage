@@ -1,48 +1,93 @@
 import Link from 'next/link';
+import { HomeNavigation } from '../components/Performance';
 import styles from '../styles/Home.module.css';
 
-const destinations = [
-  { number: '01', title: 'About', detail: 'A little about me and what I do.', href: '/about' },
-  { number: '02', title: 'Publications', detail: 'Research in music, intelligence, and expression.', href: '/publications' },
-  { number: '03', title: 'Projects', detail: 'Ideas explored through code and sound.', href: '/projects' },
-  { number: '04', title: 'Art', detail: 'Experiments beyond the screen.', href: '/art' },
+const chapters = [
+  {
+    title: 'Taegyun Kwon',
+    label: '',
+    description: (
+      <>
+        I believe music is something
+        <br />
+        we can understand.
+      </>
+    ),
+  },
+  {
+    title: 'About',
+    label: '02 / Background',
+    description: (
+      <>
+        I studied physics and music computing at KAIST. Today I’m a music AI researcher, an amateur
+        pianist, and the CEO of <Link href="/projects#sori">SORI</Link>.
+      </>
+    ),
+    href: '/about',
+    action: 'More about me',
+  },
+  {
+    title: 'Publications',
+    label: '03 / Research',
+    description:
+      'A pianist can change the meaning of a phrase by holding one note a little longer. How much of that choice can a computer hear?',
+    href: '/publications',
+    action: 'Browse publications',
+  },
+  {
+    title: 'Projects',
+    label: '04 / Technology',
+    description:
+      'A flutist can tell a pianist when to begin before either plays a note. My collaborators and I taught a computer to read that cue.',
+    href: '/projects',
+    action: 'Explore projects',
+  },
+  {
+    title: 'Art',
+    label: '05 / Performance',
+    description:
+      'At X-Space, a computer listened to a pianist and answered on a second piano. I directed the music, visuals, and AI interaction.',
+    href: '/art',
+    action: 'View performances',
+  },
 ];
 
 export default function Home() {
   return (
     <main className={styles.main} id="main-content">
-      <section className={styles.hero} aria-labelledby="home-title">
-        <div className={styles.artwork} aria-hidden="true">
-          <pre className={styles.code}>{`// studies in sound & structure\n\nconst practice = {\n  medium: ["music", "code", "art"],\n  method: "listen, explore, create"\n};\n\nfunction resonate(time, frequency) {\n  return Math.sin(time * frequency);\n}`}</pre>
-          <svg className={styles.waves} viewBox="0 0 720 520" fill="none">
-            {Array.from({ length: 32 }, (_, i) => (
-              <path key={i} d={`M -40 ${230 + i * 6} C 160 ${250 + i * 4}, 200 ${30 + i * 11}, 360 ${80 + i * 10} S 540 ${530 - i * 8}, 760 ${150 + i * 5}`} />
-            ))}
-          </svg>
-          <span className={styles.artCaption}>FIG. 01 — SOUND, EXPRESSED AS CODE</span>
-        </div>
-        <div className={styles.intro}>
-          <p className={styles.eyebrow}><span /> MUSIC · TECHNOLOGY · ART</p>
-          <h1 className={styles.title} id="home-title">Taegyun<br />Kwon<span className={styles.period}>.</span></h1>
-          <p className={styles.role}>CEO at SORI.<br />Music AI researcher &amp; creator.</p>
-          <p className={styles.description}>Exploring how we understand, perform,<br className={styles.desktopBreak} /> and create music through technology.</p>
-          <Link href="/about" className={styles.aboutLink}>More about me <span aria-hidden="true">↗</span></Link>
-        </div>
-        <span className={styles.marginNote} aria-hidden="true">PORTFOLIO / TAEGYUN KWON</span>
-      </section>
-      <section className={styles.directory} aria-labelledby="explore-title">
-        <div className={styles.sectionLabel}><h2 id="explore-title">Explore</h2><span>SELECTED PATHS / 01—04</span></div>
-        <div className={styles.links}>
-          {destinations.map(item => (
-            <Link href={item.href} className={styles.destination} key={item.href}>
-              <span className={styles.number}>{item.number}</span>
-              <div><h3>{item.title}</h3><p>{item.detail}</p></div>
-              <span className={styles.arrow} aria-hidden="true">↗</span>
-            </Link>
-          ))}
-        </div>
-      </section>
-      <footer className={styles.footer}><span>Taegyun Kwon</span><span>Research. Create. Repeat.</span><a href="https://github.com/TaegyunKwon">GitHub ↗</a></footer>
+      <HomeNavigation names={chapters.map((c) => (c.href ? c.title : 'Intro'))} />
+      {chapters.map(({ title, label, description, href, action }, index) => (
+        <section
+          className={styles.chapter}
+          key={title}
+          id={href?.slice(1) || 'intro'}
+          aria-labelledby={`title-${index}`}
+        >
+          <div className={styles.copy}>
+            {label && <p className={styles.label}>{label}</p>}
+            {href ? (
+              <h2 id={`title-${index}`} className={styles.heading}>
+                {title}
+              </h2>
+            ) : (
+              <h1 id="title-0" className={styles.title}>
+                Taegyun <em>Kwon</em>
+              </h1>
+            )}
+            <p className={href ? styles.detail : styles.role}>{description}</p>
+            {href && (
+              <Link className={styles.action} href={href}>
+                {action} <span aria-hidden="true">↗</span>
+              </Link>
+            )}
+            {href === '/art' && (
+              <a className={styles.github} href="https://github.com/TaegyunKwon">
+                GitHub ↗
+              </a>
+            )}
+          </div>
+        </section>
+      ))}
     </main>
   );
 }
