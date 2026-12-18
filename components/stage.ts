@@ -2,6 +2,7 @@ import { harmony } from './fugue';
 import { opening, returns, staffSlot } from './staff';
 import { type createLight, frequency, wavelength } from './light';
 import { createRibbons } from './ribbons';
+import { createGlass } from './glass';
 import { anchor, circle, createTriangle } from './triangle';
 import { createDust } from './dust';
 import { gesture } from './gesture';
@@ -42,7 +43,18 @@ export function createStage(
   const nodes = Array.from({ length: 9 }, () => ({ x: 0, y: 0, glow: 0 }));
   const line = Array.from({ length: samples }, () => ({ x: 0, y: 0, u: 0, v: 0 }));
   const pulls = Array.from({ length: 3 }, () => ({ x: 0, y: 0, at: 0, pressure: 0 }));
-  let ribbons = createRibbons(surface, samples);
+  const glassMode = new URLSearchParams(location.search).get('light') === 'glass';
+  const wake = new Float32Array(9);
+  const delays = [0.09, 0.32, 0.81];
+  let glass = glassMode ? createGlass(surface) : null;
+  let particles = glassMode ? null : createRibbons(surface, samples);
+  if (glassMode) {
+    surface.dataset.glass = 'true';
+    canvas.setAttribute(
+      'aria-label',
+      'Play along with the fugue. Drag through the light or use keys 1 to 9.',
+    );
+  }
   let chord = harmony(measure.current),
     step = measure.current;
   const triangle = createTriangle(chord.pcs);
@@ -73,6 +85,7 @@ export function createStage(
     h = canvas.clientHeight;
     const dpr = Math.min(devicePixelRatio, 2);
     s = Math.min(w * 0.392, h * 0.376);
+    if (glassMode) s = Math.max(s, w * 0.2);
     if (!w || !span || !h) return;
     const x = stage.offsetLeft + center;
     const y = stage.offsetTop + canvas.offsetTop + h / 2;
@@ -82,6 +95,7 @@ export function createStage(
       moveStage?.cancel();
       hover = bead = -1;
       dust.clear();
+      wake.fill(0);
       if (!reduce.matches) {
         stage.style.transformOrigin = `${center}px ${canvas.offsetTop + h / 2}px`;
         moveStage = stage.animate(
@@ -103,7 +117,8 @@ export function createStage(
     dirty = true;
   }
   function restore() {
-    ribbons = createRibbons(surface, samples);
+    if (glassMode) glass = createGlass(surface);
+    else particles = createRibbons(surface, samples);
     dirty = true;
   }
   function preventLoss(e: Event) {
@@ -114,7 +129,7 @@ export function createStage(
     const still = reduce.matches;
     if (still && !dirty && step === measure.current && !hadStrikes && !strikes.size) {
       // Only refresh the slowly fading light when the geometry is still.
-      if (!spectrum.lit() || time - previous < 125) return;
+      if ((!spectrum.lit() && wake[8] === 0) || time - previous < 125) return;
     }
     const dt = previous < 0 ? 0 : Math.max(0, Math.min((time - previous) / 1000, 0.05));
     previous = time;
@@ -163,6 +178,26 @@ export function createStage(
       powers[k] = 0.6 + 0.1 * resonance[k] + Math.log1p(34000 * (audio?.[pc] ?? 0)) * 0.19;
     }
     spectrum.update(notes, powers, triangle.levels, dt, still, time);
+    if (glass) {
+      if (!s) return;
+      // Lagging, broad displacements in the glass let a gesture dissolve
+      // at three different rates, including after the finger lifts.
+      const finger = Array.from(fingers.values()).find((f) => !f.pending);
+      for (let j = 0; j < 3; j++) {
+        const index = 3 * j;
+        const lag = delays[j];
+        if (finger) {
+          const follow = wake[index + 2] > 0 && !still ? lag : 0.001;
+          wake[index] = approach(wake[index], finger.x / s, dt, follow);
+          wake[index + 1] = approach(wake[index + 1], finger.y / s, dt, follow);
+        }
+        const weight = approach(wake[index + 2], finger ? 0.38 : 0, dt, finger ? lag : lag + 0.4);
+        wake[index + 2] = weight < 0.001 ? 0 : weight;
+      }
+      glass.draw(w, h, s, phase, still ? 1 : bloom, spectrum.lamps, wake);
+      return;
+    }
+    const ribbons = particles!;
     ctx.clearRect(-center, -h / 2, span, h);
     drawSubject(phase, still ? undefined : playhead);
     ribbons.begin(w, h, s);
@@ -176,12 +211,7 @@ export function createStage(
       const pull = pulls[k];
       const finger = Array.from(fingers.values()).find((f) => !f.pending && f.slot % 3 === slot);
       if (finger) {
-        pull.at = approach(
-          pull.at,
-          (tau * slots[Math.floor(finger.slot / 3)]) / samples,
-          dt,
-          0.086,
-        );
+        pull.at = approach(pull.at, (tau * slots[Math.floor(finger.slot / 3)]) / samples, dt, 0.086);
         const dx = finger.x - nodes[finger.slot].x,
           dy = finger.y - nodes[finger.slot].y;
         const ratio = Math.min(0.46, (s * 0.25) / Math.max(1, Math.hypot(dx, dy)));
@@ -324,8 +354,7 @@ export function createStage(
     const space = Math.min(s * 0.028, (span * length) / 55);
     const y = (u: number, line: number) => {
       const t = (u - 0.56) * Math.PI;
-      const arc =
-        0.315 * cos(Math.PI * (u - 0.15)) - 0.074 * sin(t * 2.3) + 0.014 * bend * sin(t * 3);
+      const arc = 0.315 * cos(Math.PI * (u - 0.15)) - 0.074 * sin(t * 2.3) + 0.014 * bend * sin(t * 3);
       const gap = space * (1.1 - 0.74 * cos(t * 3 + 0.22 * bend));
       return h * (portrait ? 0.82 * arc : arc) + line * gap;
     };
@@ -333,9 +362,7 @@ export function createStage(
     ctx.lineWidth = 0.7;
     dust.staff(span, center, phase, y);
     const entry =
-      playhead == null
-        ? undefined
-        : returns.find((start) => playhead >= start && playhead < start + 32);
+      playhead == null ? undefined : returns.find((start) => playhead >= start && playhead < start + 32);
     const beat = entry == null ? -1 : playhead! - entry;
     motif.forEach((note, i) => {
       const u = origin + (length * note.step) / 32;
@@ -379,6 +406,10 @@ export function createStage(
     const box = canvas.getBoundingClientRect();
     const x = ((e.clientX - box.left) * span) / box.width - center,
       y = ((e.clientY - box.top) * h) / box.height - h / 2;
+    if (glassMode) {
+      const u = Math.max(0, Math.min(0.999, (x + center) / span - (0.09 * y) / h));
+      return { slot: Math.floor(9 * u), x, y, near: true };
+    }
     let best = Infinity,
       slot = 0;
     nodes.forEach((p, i) => {
@@ -427,7 +458,7 @@ export function createStage(
       if (dx < 7 || dx < dy) return;
       f.pending = false;
     }
-    if (!reduce.matches) dust.emit(f.x, f.y, pt.x, pt.y, e.timeStamp);
+    if (!glassMode && !reduce.matches) dust.emit(f.x, f.y, pt.x, pt.y, e.timeStamp);
     f.x = pt.x;
     f.y = pt.y;
     dirty = true;
@@ -464,7 +495,8 @@ export function createStage(
   canvas.addEventListener('pointerleave', end);
   return () => {
     cancelAnimationFrame(raf);
-    ribbons.dispose();
+    particles?.dispose();
+    glass?.dispose();
     observer.disconnect();
     moveStage?.cancel();
     surface.removeEventListener('webglcontextlost', preventLoss);

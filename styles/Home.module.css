@@ -145,3 +145,34 @@
  .instrument[data-reading=true] .canvas {height:var(--score-height);top:auto;bottom:env(safe-area-inset-bottom);}
  .instrument[data-reading=true] .canvas[aria-hidden] {width:63%;right:-5%;}
 }
+
+/* Light can spill off the screen. Fade it under the text and controls. */
+.instrument[data-reading=false] .canvas[data-glass] {
+  width:90%; right:-12%;
+  mask-image:linear-gradient(90deg,transparent 2%,#0001 16%,#000 42%),
+             linear-gradient(#0004,black 23% 76%,#0004);
+  mask-composite:intersect;
+}
+@media(max-width:720px) and (orientation:portrait),(max-aspect-ratio:4/5) {
+  .instrument[data-reading=false]:has([data-glass]) .canvas {
+    width:100%; right:0; top:21%; height:79%;
+  }
+  .instrument[data-reading=false] .canvas[data-glass] {
+    mask-image:linear-gradient(transparent,#0002 20%,black 44% 68%,#0003 100%);
+  }
+}
+@media(min-width:1024px) {
+  .instrument[data-reading=true]:has([data-glass]) {
+    height:100%;top:0;margin:0;
+    mask-image:linear-gradient(90deg,transparent,#0001 10%,#000c 51%,#000);
+  }
+  .instrument[data-reading=true] .canvas[data-glass] {
+    mask-image:none;width:135%;right:-27%;
+  }
+}
+@media(max-width:1023px) {
+  .instrument[data-reading=true] .canvas[data-glass] {
+    width:100%;right:0;
+    mask-image:linear-gradient(transparent,#000a 60%,#000d);
+  }
+}
