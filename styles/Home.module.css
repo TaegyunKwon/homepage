@@ -38,15 +38,19 @@
 .chapter:first-of-type .copy {opacity:var(--fade,1);}
 .chapter[inert] .copy a {pointer-events:none;}
 .main a:hover {color:var(--mint)}
-.title,.heading {
-  font-family:var(--display),serif;font-weight:300;
-  font-size:min(12.25vw,19svh);line-height:.91;
-  letter-spacing:-.06em;margin:0 0 0 -.035em;
+.statement {
+  font:300 clamp(23px,3.15vw,54px)/1.16 var(--display),serif;
+  letter-spacing:-.028em; margin-left:-.035em;
 }
-.title em {display:block;margin:.085em 0 0 1.07em;letter-spacing:-.042em;}
-.role {font-size:clamp(16px,1.35vw,24px);font-weight:350;line-height:1.54;color:#c8c5c0;margin:5svh 0 0 .2vw;letter-spacing:-.012em;}
-.role a{color:var(--paper);}
-.heading {font-size:min(8.4vw,15svh);margin-bottom:4svh;letter-spacing:-.058em;}
+.byline {
+  display:flex; align-items:center; gap:13px; margin-top:clamp(18px,3.3svh,36px);
+  font-size:14px; font-weight:360; letter-spacing:.025em; color:var(--soft);
+}
+.byline::before {content:''; width:28px; height:1px; background:var(--mint); opacity:.56;}
+.heading {
+  font:300 min(8.4vw,15svh)/.91 var(--display),serif;
+  margin:0 0 4svh -.035em; letter-spacing:-.058em;
+}
 .label {font:10px var(--mono);letter-spacing:.18em;text-transform:uppercase;color:#d8c7ac;margin-bottom:4svh;}
 .detail {width:min(33vw,480px);font-size:clamp(16px,1.36vw,23px);font-weight:350;line-height:1.58;color:#d2d0cc;}
 .main .action,.github {display:inline-flex;gap:24px;align-items:center;padding:8px 0;margin-top:3svh;font-size:14px;border-bottom:1px solid #efe4ca60;}
@@ -72,15 +76,15 @@
   .copy {left:var(--pad);}
   .detail {width:39vw;font-size:15px;}
   .heading {font-size:8vw;}
-  .role{font-size:16px;}
   .count{font-size:14px;}
 }
 @media(max-width:720px) and (orientation:portrait),(max-aspect-ratio:4/5){
   .main {--pad:6vw;}
   .copy {top:max(96px,13svh);transform:translateY(var(--offset,0px));}
-  .title{font-size:min(21vw,10.3svh);line-height:.86;}
-  .title em{margin:.125em 0 0 1.38em;}
-  .role {font-size:clamp(14px,1.85svh,18px);line-height:1.36;margin-top:2.5svh;}
+  .chapter:first-of-type .copy {top:max(115px,19svh);}
+  .statement {font-size:min(7.35vw,4svh,42px);}
+  .byline {margin-top:2.1svh; font-size:13px; gap:10px;}
+  .byline::before {width:21px;}
   .canvas{top:38%;height:53%;}
   .canvas[aria-hidden]{width:116%;right:-8%;mask-image:linear-gradient(transparent 0%,black 16% 84%,transparent);}
   .label{font-size:9px;margin:1svh 0 2svh;}
@@ -104,7 +108,7 @@
 }
 @media(max-height:600px) and (orientation:landscape){
   .main{--pad:3.5vw;}
-  .role,.detail{font-size:14px;line-height:1.32;}
+  .detail{font-size:14px;line-height:1.32;}
   .label {margin-bottom:1.5svh;font-size:9px;}
   .heading {font-size:7.6vw;margin-bottom:2svh;}
   .action,.github{margin-top:4px!important;font-size:12px!important;}
