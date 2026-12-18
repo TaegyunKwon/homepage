@@ -180,3 +180,20 @@
 .instrument:has([data-particles=rose])::before {
   background:radial-gradient(ellipse 36% 56% at 70% 50%,#22244445,transparent);
 }
+
+.pitchLabel {
+  position:absolute; top:0; left:0; z-index:2; pointer-events:none;
+  text-align:center; white-space:nowrap; color:var(--paper);
+  opacity:0; transition:opacity .25s ease;
+  text-shadow:0 1px 4px #08090c,0 0 14px #08090c;
+}
+.pitchLabel[data-visible] { opacity:1; }
+.pitchLabel::before {
+  content:''; position:absolute; z-index:-1; inset:-20px -36px -24px;
+  background:radial-gradient(ellipse,#0a0c11ad 5%,#0a0c1166 37%,transparent 72%);
+}
+.pitchLabel > span { font:300 32px/1 var(--display),serif; }
+.pitchLabel small { margin-left:4px; font-size:.69em; color:var(--mint); }
+.pitchLabel div { margin-top:4px; font:400 11px/1.4 var(--mono); letter-spacing:.01em; }
+.pitchLabel i { padding:0 9px; color:var(--mint); font-style:normal; }
+@media(prefers-reduced-motion:reduce) { .pitchLabel {transition:none;} }

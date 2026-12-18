@@ -34,6 +34,7 @@ const approach = (x: number, target: number, dt: number, seconds: number) =>
 export function createStage(
   surface: HTMLCanvasElement,
   canvas: HTMLCanvasElement,
+  pitchLabel: HTMLDivElement,
   measure: { current: number },
   spectrum: ReturnType<typeof createLight>,
   memory: ReturnType<typeof createMemory>,
@@ -111,12 +112,14 @@ export function createStage(
     dirty = true,
     hadStrikes = false,
     settle = 0;
+  let canvasTop = 0;
   let span = 0,
     center = 0;
   const stage = canvas.parentElement!;
   let previousLayout: { x: number; y: number; radius: number; reading: boolean } | undefined;
   let moveStage: Animation | undefined;
   function resize() {
+    canvasTop = canvas.offsetTop;
     span = canvas.clientWidth;
     w = surface.clientWidth;
     center = surface.offsetLeft + w / 2;
@@ -384,29 +387,39 @@ export function createStage(
         ctx.arc(x, y, (selected ? 9 : 6) + playing * 2, 0, tau);
         ctx.stroke();
       }
-      if (selected && !fingers.size && bead === -1) {
-        const pitch = chord.notes[i];
-        const label =
-          chord.labels[chord.pcs.indexOf(pitch % 12)] +
-          (Math.floor(pitch / 12) - 1) +
-          '  ' +
-          Math.round(frequency(pitch)) +
-          ' Hz · ' +
-          Math.round(wavelength(pitch)) +
-          ' nm';
-        const mx = Math.min(span - center - 95, Math.max(95 - center, x)),
-          my = y < 24 - h / 2 ? y + 26 : y - 19;
-        ctx.font = '12px monospace';
-        ctx.globalAlpha = 1;
-        ctx.textAlign = 'center';
-        ctx.lineWidth = 4;
-        ctx.strokeStyle = '#080a0b';
-        ctx.strokeText(label, mx, my);
-        ctx.fillText(label, mx, my);
-        ctx.lineWidth = 0.85;
-      }
     }
     ctx.globalAlpha = 1;
+    showPitch(!fingers.size && bead === -1 ? hover : -1);
+  }
+
+  // Keep type at screen resolution even on a downsampled particle surface.
+  const letter = pitchLabel.querySelector('em')!;
+  const octave = pitchLabel.querySelector('small')!;
+  const [hz, nm] = Array.from(pitchLabel.querySelectorAll(':scope > div > span'));
+  const narrow = window.matchMedia('(max-width: 1023px)');
+  let displayed = -1;
+  function showPitch(slot: number) {
+    if (slot < 0) {
+      if (displayed !== -1) delete pitchLabel.dataset.visible;
+      displayed = -1;
+      return;
+    }
+    const pitch = chord.notes[slot];
+    if (displayed !== pitch) {
+      letter.textContent = chord.labels[chord.pcs.indexOf(pitch % 12)];
+      octave.textContent = String(Math.floor(pitch / 12) - 1);
+      hz.textContent = frequency(pitch).toFixed(1);
+      nm.textContent = String(Math.round(wavelength(pitch)));
+      pitchLabel.dataset.visible = 'true';
+      displayed = pitch;
+    }
+    const node = nodes[slot];
+    // In the short reading strip, the left margin is clear of the triad.
+    const strip = narrow.matches && stage.dataset.reading === 'true';
+    const x = Math.min(span - 75, Math.max(75, strip ? span * 0.23 : center + node.x));
+    const y = h / 2 + node.y;
+    const top = strip ? h / 2 - 26 : Math.max(5, Math.min(h - 58, y < 86 ? y + 26 : y - 78));
+    pitchLabel.style.transform = `translate3d(${Math.round(x)}px,${Math.round(canvasTop + top)}px,0) translateX(-50%)`;
   }
   // The first four bars unroll on a staff. The A, C♯ and E are separated
   // by two diatonic steps each. The paper flexes slowly about the tonic.

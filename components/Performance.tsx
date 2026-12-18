@@ -21,6 +21,7 @@ export default function Performance({ children }: { children: React.ReactNode })
   const home = usePathname() === '/';
   const surface = useRef<HTMLCanvasElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const pitchLabel = useRef<HTMLDivElement>(null);
   const [memory] = useState(createMemory);
   const [spectrum] = useState(createLight);
   const strikes = useRef(new Map<number, Strike>());
@@ -69,6 +70,7 @@ export default function Performance({ children }: { children: React.ReactNode })
     return createStage(
       surface.current!,
       canvas.current!,
+      pitchLabel.current!,
       measure,
       spectrum,
       memory,
@@ -98,6 +100,16 @@ export default function Performance({ children }: { children: React.ReactNode })
             if (e.detail === 0) start(4);
           }}
         />
+        <div ref={pitchLabel} className={styles.pitchLabel} aria-hidden="true">
+          <span>
+            <em />
+            <small />
+          </span>
+          <div>
+            <span /> Hz<i>·</i>
+            <span /> nm
+          </div>
+        </div>
       </div>
       <SiteHeader player={player} />
       {children}
