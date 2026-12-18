@@ -32,7 +32,6 @@ export function createLight() {
   // Glass has two time scales. Each played key has its own envelope,
   // including repeated pitches. Old colour remains in the long exposure.
   const glass = new Float32Array(48);
-  const expression = new Float32Array(3);
   const voices: { note: number; start: number; level: number; held: number; pedal: number }[] = [];
   const touch = new Float32Array(12);
   const stored = new Float64Array(12);
@@ -48,6 +47,10 @@ export function createLight() {
       stored[i] *= decay;
       attack[i] *= rise;
       if (stored[i] < 0.001) stored[i] = attack[i] = 0;
+    }
+    for (let i = voices.length - 1; i >= 0; i--) {
+      const key = voices[i];
+      if ((time - key.start) / 1000 > key.held + key.pedal + 9) voices.splice(i, 1);
     }
     last = time;
   }
@@ -67,6 +70,33 @@ export function createLight() {
   function lit() {
     return stored.some((value) => value > 0);
   }
+  // The projected image is a sum of stationary exposures. Read each one
+  // from its actual onset, so a dropped frame cannot change the result.
+  function updateGlass(time: number) {
+    advance(time);
+    touch.fill(0);
+    for (const { note, start, level, held, pedal } of voices) {
+      const age = Math.max(0, (time - start) / 1000);
+      const release = Math.max(0, age - held);
+      // Round off the front edge, letting even a short note bloom after
+      // the key lifts. Pedal slows its decay without changing its shape.
+      const down = (1 - Math.exp(-age / 0.53)) ** 2;
+      const tail = Math.exp(-Math.min(release, pedal) / 2.6 - Math.max(0, release - pedal) / 1.03);
+      touch[note % 12] += down * tail * (level / 0.36) ** 1.65;
+    }
+    for (let pc = 0; pc < 12; pc++) {
+      const old = Math.max(0, stored[pc] - attack[pc]);
+      // Leave a deep wash of colour after the bright reflection fades.
+      const direct = (2.1 * touch[pc]) / (1 + touch[pc]);
+      const intensity = direct + (0.85 * old) / (7 + old);
+      const { r, g, b } = spectra[pc];
+      glass[4 * pc] = r * intensity;
+      glass[4 * pc + 1] = g * intensity;
+      glass[4 * pc + 2] = b * intensity;
+      glass[4 * pc + 3] = direct;
+    }
+    return glass;
+  }
   const energy = new Float32Array(12);
   function update(
     notes: number[],
@@ -77,33 +107,6 @@ export function createLight() {
     time: number,
   ) {
     advance(time);
-    touch.fill(0);
-    let mass = 0,
-      register = 0,
-      sustain = 0,
-      pressure = 0;
-    for (let i = voices.length - 1; i >= 0; i--) {
-      const { note, start, level, held, pedal } = voices[i];
-      const age = Math.max(0, (time - start) / 1000);
-      const release = Math.max(0, age - held);
-      if (release > pedal + 3.5) {
-        voices.splice(i, 1);
-        continue;
-      }
-      // A rounded leading edge and two separate decays for finger and damper.
-      const down = (1 - Math.exp(-age / 0.17)) ** 2;
-      const tail = Math.exp(-Math.min(release, pedal) / 0.57 - Math.max(0, release - pedal) / 0.39);
-      const weight = down * tail * (level / 0.36) ** 2 * (0.38 + 0.62 * Math.exp(-age / 0.68));
-      touch[note % 12] += weight;
-      mass += weight;
-      register += (weight * (note - 64)) / 15;
-      sustain += weight * pedal;
-      pressure += weight * (level - 0.3) * 5;
-    }
-    const glide = still ? 1 : 1 - Math.exp(-dt / 0.46);
-    expression[0] += (Math.tanh(register / (0.55 + mass)) - expression[0]) * glide;
-    expression[1] += (Math.tanh((3 * sustain) / (0.4 + mass)) - expression[1]) * glide;
-    expression[2] += (Math.tanh(pressure / (0.65 + mass)) - expression[2]) * glide;
     const f = still || !bands[0].nm ? 1 : 1 - Math.exp(-dt / 0.62);
     for (let pc = 0; pc < 12; pc++) {
       const slot = notes.findIndex((n) => n % 12 === pc);
@@ -115,14 +118,6 @@ export function createLight() {
       const exposure = stored[pc] - attack[pc];
       const residual = (3.6 * exposure) / (7 + exposure);
       const intensity = energy[pc] * levels[pc] + residual;
-      // Keep a visible attack even after many repetitions of a single chord.
-      const old = 0.15 * residual;
-      const live = (3.9 * touch[pc]) / (1 + 0.9 * touch[pc]);
-      const light = old + live;
-      glass[pc * 4] = r * light;
-      glass[pc * 4 + 1] = g * light;
-      glass[pc * 4 + 2] = b * light;
-      glass[pc * 4 + 3] = old / (0.001 + light);
       lamps[pc * 4] = r * intensity;
       lamps[pc * 4 + 1] = g * intensity;
       lamps[pc * 4 + 2] = b * intensity;
@@ -138,5 +133,5 @@ export function createLight() {
       from.b += (to.b * powers[i] - from.b) * f;
     }
   }
-  return { bands, lamps, glass, expression, update, expose, releaseKeys, lit };
+  return { bands, lamps, updateGlass, update, expose, releaseKeys, lit };
 }

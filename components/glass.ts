@@ -1,164 +1,136 @@
 import { circle } from './triangle';
 import { screen, shaderProgram } from './shader';
 
-// A continuous, uneven sheet. Refract the pitch field through several
-// thickness scales before sampling any colour. No contours or point lights.
-const glass = `#version 300 es
+// Project the pitch circle obliquely onto one wall. Each glass pane has a
+// permanent position, direction and focal length, shared by all its octaves.
+const panes = circle.map(({ x, y }) => ({
+  x: 0.98 * x - 0.28 * y + 0.07,
+  y: 1.24 * y + 0.51 * x + 0.028,
+  angle: -0.53 + 0.15 * x - 0.06 * y,
+  length: 0.9 + 0.05 * x - 0.2 * y,
+}));
+
+// No time, pointer or camera uniforms. The wall and the twelve projections
+// are static. Only the incident radiance of each colour can change.
+const projection = `#version 300 es
 precision highp float;
 in vec2 uv;
 out vec4 result;
-uniform sampler2D grain;
-uniform vec2 origin[12];
-uniform vec4 lamp[12];
 uniform vec2 size;
-uniform float time;
-uniform float breath;
-uniform vec3 playing;
-uniform vec3 touch[3];
+uniform vec4 pane[12];
+uniform vec4 lamp[12];
 
-vec4 noise4(vec2 p) {
-  vec2 f=fract(p);
-  f=f*f*(3.-2.*f);
-  return texture(grain,(floor(p)+f+.5)/128.)*2.-1.;
+float grain(vec2 p) {
+  return fract(52.982*fract(dot(p,vec2(.06711056,.00583715))))-.5;
 }
 void main(){
   vec2 p=(vec2(uv.x,1.-uv.y)-.5)*size;
-  float t=time;
-  vec2 sway=vec2(sin(t*.83),cos(t*.67));
-  mat2 turn=mat2(.8,.6,-.6,.8);
-  vec2 q=p*vec2(.91,1.02);
-  // Shift the illuminated material with the centre of the sounding register.
-  // Pedal opens the field. Pressure changes the depth of the refraction.
-  q.x+=.29*q.y;
-  q+=vec2(.23*sin(.77*t),.21*sin(.91*t));
-  q+=vec2(.36*playing.z-.19*playing.y,.58*playing.x);
-  q*=1.-.22*playing.y;
-  vec4 base=noise4(turn*q*.91+.55*sway+17.4);
-  vec4 lens=noise4(1.54*q+.42*base.xy-.25*sway.yx+9.55);
-  vec4 veins=noise4(turn*q*3.85+.54*lens.zw+.26*base.zw+21.3);
-  vec4 ripples=noise4(q*9.4+.35*veins.xy+5.6);
-  vec4 fleck=noise4(turn*q*33.+ripples.xy*.6);
-  vec2 shift=.34*base.zw+.185*lens.xy+.067*veins.zw+.024*ripples.xy+.008*fleck.zy;
-  float heat=0.;
-  for(int j=0;j<3;j++){
-    vec2 d=p-touch[j].xy;
-    float e=touch[j].z*exp2(-4.8*dot(d,d));
-    heat+=e;
-    shift+=e*(vec2(d.y,-d.x)+.19*lens.zw);
-  }
-  vec2 ray=(q+shift*(1.+.45*playing.z))/breath;
   vec3 sum=vec3(0.);
+  float white=0.;
   for(int i=0;i<12;i++){
-    vec2 d=ray-origin[i]*1.46;
-    float radius=dot(d,d);
-    float soft=exp2(-(1.82-.5*playing.y)*radius);
-    float focus=soft*soft*soft;
-    sum+=lamp[i].rgb*mix(.43*soft+.57*focus,.73*soft+.27*focus,lamp[i].a);
+    // RGB carries the full spectrum. Alpha isolates the shorter reflection.
+    float energy=max(lamp[i].r,max(lamp[i].g,lamp[i].b));
+    float direct=lamp[i].a;
+    if(energy==0.) continue;
+    vec2 d=p-pane[i].xy;
+    vec2 axis=pane[i].zw;
+    float u=dot(d,axis);
+    float v=dot(d,vec2(-axis.y,axis.x));
+    // A soft, oblique projection. Slightly unequal edges come from
+    // the cut of the glass and remain in the same place as it dims.
+    float k=float(i);
+    float b=v+.009*sin(11.*u+k)+.003*sin(38.*u+v*18.+k);
+    float a=u+.014*sin(15.*v+k)+.062*cos(k*3.);
+    vec2 dist=vec2(a*2.68,b*7.3);
+    float r=length(dist)+.09*sin(k+5.*u);
+    float penumbra=.63+.38*smoothstep(-.4,.24,u);
+    float middle=1.-smoothstep(.75-penumbra,.86+penumbra,r);
+    float edge=exp2(-3.1*u*u-23.*v*v);
+    float spill=exp2(-.64*d.x*d.x-3.17*d.y*d.y);
+    float core=1.-smoothstep(.22,1.04,r+.082*sin(4.*u+k));
+    float flare=exp2(-21.*(u+.105)*(u+.105)-680.*(b+.035)*(b+.035));
+    float exposure=.053*spill+.086*edge+(direct/energy)*(.98*middle+.06*edge);
+    sum+=lamp[i].rgb*exposure;
+    white+=direct*(.014*edge+.016*middle+.71*core*core+.31*flare);
   }
-  float glassDepth=.82*base.x+.68*lens.z+.54*veins.x+.26*ripples.z+.13*fleck.x;
-  float caustic=exp2(-11.*pow(abs(lens.w+.42*base.x+.32*veins.y+.08*ripples.w),2.));
-  float transmission=exp2(glassDepth+1.68*caustic+.64*playing.z+1.55*heat);
-  float brightness=length(max(sum,vec3(0.)));
-  vec3 light=max(vec3(0.),mix(sum,vec3(brightness),.33)*vec3(1.19,.88,1.04));
-  light*=transmission*.19/(1.+.64*brightness);
-  // Compress bright overlaps gently and keep a little colour in the shadows.
-  vec3 rgb=1.-exp(-light);
-  vec3 color=mix(12.92*rgb,1.055*pow(rgb,vec3(1./2.4))-.055,step(.0031308,rgb));
+  float tooth=grain(gl_FragCoord.xy)+.4*grain(floor(gl_FragCoord.xy*.46));
+  float peak=max(sum.x,max(sum.y,sum.z));
+  // Roll saturated spectral colours gently into the screen gamut.
+  vec3 unit=sum/max(.00001,peak);
+  vec3 film=.5*(unit+sqrt(unit*unit+.009));
+  vec3 light=film*peak*vec3(1.,.83,1.03)+white*vec3(1.,.89,.61);
+  vec3 linear=1.-exp(-light*(1.+tooth*.18));
+  vec3 color=pow(linear,vec3(.56));
+  color=max(vec3(0.),color+tooth*min(peak*.72,.026));
   result=vec4(color,max(color.r,max(color.g,color.b)));
 }`;
 
-type Frame = (
-  width: number,
-  height: number,
-  scale: number,
-  time: number,
-  breath: number,
-  lamps: Float32Array,
-  touch: Float32Array,
-  playing?: Float32Array,
-) => void;
+type Frame = (width: number, height: number, scale: number, lamps: Float32Array) => void;
 
-function refract(gl: WebGL2RenderingContext) {
-  const program = shaderProgram(gl, screen, glass);
+function project(gl: WebGL2RenderingContext) {
+  const program = shaderProgram(gl, screen, projection);
   gl.useProgram(program);
-  const uniform = (name: string) => gl.getUniformLocation(program, name);
-  const size = uniform('size'),
-    time = uniform('time'),
-    performance = uniform('playing'),
-    breath = uniform('breath');
-  const lights = uniform('lamp[0]'),
-    fingers = uniform('touch[0]');
-  gl.uniform2fv(
-    uniform('origin[0]'),
-    circle.flatMap(({ x, y }) => [x, y]),
+  const size = gl.getUniformLocation(program, 'size');
+  const lights = gl.getUniformLocation(program, 'lamp[0]');
+  gl.uniform4fv(
+    gl.getUniformLocation(program, 'pane[0]'),
+    panes.flatMap(({ x, y, angle, length }) => [
+      x,
+      y,
+      Math.cos(angle) / length,
+      Math.sin(angle) / length,
+    ]),
   );
-  const texture = gl.createTexture();
-  const pixels = new Uint8Array(128 * 128 * 4);
-  let seed = 1986;
-  for (let i = 0; i < pixels.length; i++) {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    pixels[i] = seed >>> 24;
-  }
-  gl.bindTexture(gl.TEXTURE_2D, texture);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 128, 128, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-  const draw: Frame = (w, h, s, phase, bloom, lamps, wake, playing) => {
+  const draw: Frame = (w, h, s, lamps) => {
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     gl.uniform2f(size, w / s, h / s);
-    gl.uniform1f(time, phase);
-    gl.uniform1f(breath, bloom);
     gl.uniform4fv(lights, lamps);
-    gl.uniform3fv(fingers, wake);
-    gl.uniform3f(performance, playing?.[0] ?? 0, playing?.[1] ?? 0, playing?.[2] ?? 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
-  return {
-    draw,
-    dispose() {
-      gl.deleteProgram(program);
-      gl.deleteTexture(texture);
-    },
-  };
+  return { draw, dispose: () => gl.deleteProgram(program) };
 }
 
-function diffuse(ctx: CanvasRenderingContext2D) {
-  const draw: Frame = (w, h, s, phase, bloom, lamps, wake, playing) => {
+function flat(ctx: CanvasRenderingContext2D) {
+  const draw: Frame = (w, h, s, lamps) => {
     const d = ctx.canvas.width / w;
-    ctx.setTransform(d, 0, 0, d, ctx.canvas.width / 2, ctx.canvas.height / 2);
-    ctx.clearRect(-w, -h, 2 * w, 2 * h);
+    ctx.setTransform(d, 0, 0, ctx.canvas.height / h, ctx.canvas.width / 2, ctx.canvas.height / 2);
+    ctx.clearRect(-w / 2, -h / 2, w, h);
     ctx.globalCompositeOperation = 'lighter';
-    function pool(x: number, y: number, radius: number, rgb: string, power: number) {
-      const tint = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    function pool(x: number, y: number, rgb: string, power: number) {
+      ctx.save();
+      ctx.scale(x, y);
+      const tint = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
       for (const [at, fade] of [
         [0, 1],
-        [0.32, 0.72],
-        [0.68, 0.15],
+        [0.42, 0.78],
+        [0.68, 0.28],
         [1, 0],
       ])
         tint.addColorStop(at, 'rgba(' + rgb + ',' + power * fade + ')');
       ctx.fillStyle = tint;
-      ctx.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
+      ctx.fillRect(-1, -1, 2, 2);
+      ctx.restore();
     }
-    circle.forEach(({ x, y }, i) => {
-      const color = lamps.subarray(4 * i, 4 * i + 3);
-      const high = Math.max(color[0], color[1], color[2]);
-      if (high < 0.001) return;
-      const rgb = Array.from(color, (c) => Math.round(235 * (0.42 + (0.58 * c) / high))).join(',');
-      pool(
-        s * (1.7 * x + 0.42 * Math.sin(phase + i) + (playing?.[2] ?? 0) * 0.38),
-        s * (1.4 * y + 0.33 * Math.cos(phase + i) - (playing?.[0] ?? 0) * 0.53),
-        s * (1.42 + 0.52 * (playing?.[1] ?? 0)) * bloom,
-        rgb,
-        (0.78 * high) / (0.65 + high),
-      );
+    panes.forEach(({ x, y, angle, length }, i) => {
+      const power = Math.max(lamps[4 * i], lamps[4 * i + 1], lamps[4 * i + 2]);
+      if (!power) return;
+      const rgb = Array.from(lamps.subarray(4 * i, 4 * i + 3), (c) =>
+        Math.round(255 * Math.max(0, c / power)),
+      ).join(',');
+      const brightness = 1 - Math.exp(-lamps[4 * i + 3]);
+      ctx.save();
+      ctx.translate(x * s, y * s);
+      pool(1.56 * s, 0.94 * s, rgb, 0.34 * Math.sqrt(1 - Math.exp(-power)));
+      ctx.rotate(angle);
+      pool(0.68 * s * length, 0.23 * s * length, rgb, 0.91 * Math.sqrt(brightness));
+      pool(0.39 * s * length, 0.105 * s * length, '255,237,209', 0.84 * brightness);
+      ctx.restore();
     });
-    for (let i = 0; i < 9; i += 3)
-      pool(wake[i] * s, wake[i + 1] * s, s * 0.68, '255,238,207', wake[i + 2] * 0.26);
   };
   return { draw, dispose() {} };
 }
 
 export function createGlass(canvas: HTMLCanvasElement) {
   const gl = canvas.getContext('webgl2', { antialias: false, depth: false, alpha: true });
-  return gl ? refract(gl) : diffuse(canvas.getContext('2d')!);
+  return gl ? project(gl) : flat(canvas.getContext('2d')!);
 }

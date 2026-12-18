@@ -44,8 +44,6 @@ export function createStage(
   const line = Array.from({ length: samples }, () => ({ x: 0, y: 0, u: 0, v: 0 }));
   const pulls = Array.from({ length: 3 }, () => ({ x: 0, y: 0, at: 0, pressure: 0 }));
   const glassMode = new URLSearchParams(location.search).get('light') === 'glass';
-  const wake = new Float32Array(9);
-  const delays = [0.09, 0.32, 0.81];
   let glass = glassMode ? createGlass(surface) : null;
   let particles = glassMode ? null : createRibbons(surface, samples);
   if (glassMode) {
@@ -54,8 +52,7 @@ export function createStage(
       'aria-label',
       'Play along with the fugue. Drag through the light or use keys 1 to 9.',
     );
-  }
-  else surface.dataset.particles = 'true';
+  } else surface.dataset.particles = 'true';
   let chord = harmony(measure.current),
     step = measure.current;
   const triangle = createTriangle(chord.pcs);
@@ -96,8 +93,7 @@ export function createStage(
       moveStage?.cancel();
       hover = bead = -1;
       dust.clear();
-      wake.fill(0);
-      if (!reduce.matches) {
+      if (!glassMode && !reduce.matches) {
         stage.style.transformOrigin = `${center}px ${canvas.offsetTop + h / 2}px`;
         moveStage = stage.animate(
           [
@@ -128,14 +124,20 @@ export function createStage(
   function draw(time: number) {
     raf = requestAnimationFrame(draw);
     const still = reduce.matches;
-    if (still && !dirty && step === measure.current && !hadStrikes && !strikes.size) {
+    if ((glass || still) && !dirty && step === measure.current && !hadStrikes && !strikes.size) {
       // Only refresh the slowly fading light when the geometry is still.
-      if ((!spectrum.lit() && wake[8] === 0) || time - previous < 125) return;
+      if (!spectrum.lit() || (still && time - previous < 125)) return;
     }
     const dt = previous < 0 ? 0 : Math.max(0, Math.min((time - previous) / 1000, 0.05));
     previous = time;
     dirty = false;
     hadStrikes = !!strikes.size;
+    if (glass) {
+      step = measure.current;
+      strikes.clear();
+      if (s) glass.draw(w, h, s, spectrum.updateGlass(time));
+      return;
+    }
     if (step !== measure.current) {
       step = measure.current;
       const next = harmony(step);
@@ -179,25 +181,6 @@ export function createStage(
       powers[k] = 0.6 + 0.1 * resonance[k] + Math.log1p(34000 * (audio?.[pc] ?? 0)) * 0.19;
     }
     spectrum.update(notes, powers, triangle.levels, dt, still, time);
-    if (glass) {
-      if (!s) return;
-      // Lagging, broad displacements in the glass let a gesture dissolve
-      // at three different rates, including after the finger lifts.
-      const finger = Array.from(fingers.values()).find((f) => !f.pending);
-      for (let j = 0; j < 3; j++) {
-        const index = 3 * j;
-        const lag = delays[j];
-        if (finger) {
-          const follow = wake[index + 2] > 0 && !still ? lag : 0.001;
-          wake[index] = approach(wake[index], finger.x / s, dt, follow);
-          wake[index + 1] = approach(wake[index + 1], finger.y / s, dt, follow);
-        }
-        const weight = approach(wake[index + 2], finger ? 0.38 : 0, dt, finger ? lag : lag + 0.4);
-        wake[index + 2] = weight < 0.001 ? 0 : weight;
-      }
-      glass.draw(w, h, s, phase * 2.25, still ? 1 : bloom, spectrum.glass, wake, still ? undefined : spectrum.expression);
-      return;
-    }
     const ribbons = particles!;
     ctx.clearRect(-center, -h / 2, span, h);
     drawSubject(phase, still ? undefined : playhead);
