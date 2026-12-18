@@ -114,8 +114,8 @@ export default function Projects() {
     <main className="inner">
       <header className={styles.heading}>
         <Chapter label="04 / Technology" title="Projects">
-          From following a flutist’s next entrance to tracking a pianist’s fingers, these projects explore
-          how computers can listen and play along.
+          One way I test my understanding of music is to build a machine that has to play along.
+          If a pianist takes a little more time at the end of a phrase, can it wait?
         </Chapter>
         <PianoRoll />
       </header>

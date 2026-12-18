@@ -8,8 +8,8 @@ export default function Art() {
   return (
     <main className="inner">
       <Chapter title="Art" label="05 / Performances & installations">
-        I design performances where a flutist’s cue, a dancer’s movement, or a pianist’s touch shapes what
-        the audience hears.
+        I’m drawn to the moment one performer picks up a cue from another. On stage, I work with
+        musicians and dancers to give a computer a part in that exchange.
       </Chapter>
       <Works
         works={artProjects.map(({ id, title, role, date, images, venue }) => ({

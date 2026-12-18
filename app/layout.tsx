@@ -17,7 +17,7 @@ const geistMono = localFont({ src: './fonts/GeistMonoVF.woff', variable: '--font
 
 export const metadata: Metadata = {
   title: "Taegyun Kwon — Music, Technology & Art",
-  description: "MIR researcher and interdisciplinary creator exploring music, technology, and art.",
+  description: "I believe music is something we can understand. I’m Taegyun Kwon, a music AI researcher, amateur pianist, and CEO of SORI.",
 }
 
 export default function RootLayout({

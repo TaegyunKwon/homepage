@@ -4,7 +4,11 @@ import Image from 'next/image';
 import Link from 'next/link';
 import styles from '../../styles/About.module.css';
 
-export const metadata: Metadata = { title: 'About — Taegyun Kwon' };
+export const metadata: Metadata = {
+  title: 'About — Taegyun Kwon',
+  description:
+    'I believe music is an intelligible object. What makes a melody recognizable when every pitch has changed?',
+};
 
 const interests = [
   'Music information retrieval',
@@ -91,17 +95,22 @@ export default function About() {
       <section className={styles.hero}>
         <div className={styles.intro}>
           <Chapter label="02 / About" title="Taegyun Kwon">
-            I’m a music AI researcher, CEO of SORI, and an amateur pianist.
+            I believe music is an intelligible object.
           </Chapter>
           <p>
-            At <Link href="/projects#sori">SORI</Link>, I lead a team building tools that connect recordings
-            to written scores. My research asks how machines can hear the choices a pianist makes, from the
-            timing of a phrase to the weight of a single note.
+            Listen to the opening of Shostakovich’s A major fugue on this site. In the fifth bar, a
+            second voice repeats the first 23 notes a fourth lower. Every pitch has changed. How do I
+            know it’s the same melody?
           </p>
           <p>
-            I earned my Ph.D. in Culture Technology at KAIST and stayed on as a postdoctoral researcher in
-            the Music and Audio Computing Lab. On stage, I work with musicians and dancers to make sound,
-            movement, and visuals respond to each other in real time.
+            As an amateur pianist, I can turn the question around. I can play the same notes twice
+            and make a phrase sound like a question the first time and an answer the second. What
+            did I change?
+          </p>
+          <p>
+            In my <Link href="/publications">research</Link>, I ask which of those changes a computer
+            can hear. As CEO of <Link href="/projects#sori">SORI</Link>, I lead a team building tools
+            that let musicians trace what they hear in a recording back to the notes on the page.
           </p>
           <div className={styles.actions}>
             <a href="/pdf/TGK_Resume.pdf" target="_blank" rel="noopener noreferrer">

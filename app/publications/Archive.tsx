@@ -142,8 +142,8 @@ export default function Archive() {
     <>
       <header className={styles.hero}>
         <Chapter label="03 / Research" title="Publications">
-          I study how musicians move, listen, and play together, and how computers can follow their
-          performances.
+          I study the choices musicians make between reading a score and playing it. I look for traces
+          of those choices in sound, timing, and movement.
         </Chapter>
         <div className={styles.chart} role="group" aria-label="Filter by publication year">
           <div>

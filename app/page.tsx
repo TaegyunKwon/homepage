@@ -8,17 +8,21 @@ const chapters = [
     label: '',
     description: (
       <>
-        Music AI researcher, pianist,
+        I believe music is something
         <br />
-        and CEO at <Link href="/projects#sori">SORI</Link>.
+        we can understand.
       </>
     ),
   },
   {
     title: 'About',
     label: '02 / Background',
-    description:
-      'I lead SORI, where we build tools for listening to, transcribing, and editing music. I studied physics and music computing at KAIST.',
+    description: (
+      <>
+        I studied physics and music computing at KAIST. Today I’m a music AI researcher, an amateur
+        pianist, and the CEO of <Link href="/projects#sori">SORI</Link>.
+      </>
+    ),
     href: '/about',
     action: 'More about me',
   },
@@ -26,7 +30,7 @@ const chapters = [
     title: 'Publications',
     label: '03 / Research',
     description:
-      'What makes a performance expressive? I study how timing, touch, and movement shape the way a score sounds.',
+      'A pianist can change the meaning of a phrase by holding one note a little longer. How much of that choice can a computer hear?',
     href: '/publications',
     action: 'Browse publications',
   },
@@ -34,7 +38,7 @@ const chapters = [
     title: 'Projects',
     label: '04 / Technology',
     description:
-      'An AI accompanist has to know when to come in. My collaborators and I use gesture and sound to follow musicians as they play.',
+      'A flutist can tell a pianist when to begin before either plays a note. My collaborators and I taught a computer to read that cue.',
     href: '/projects',
     action: 'Explore projects',
   },
@@ -42,7 +46,7 @@ const chapters = [
     title: 'Art',
     label: '05 / Performance',
     description:
-      'At X-Space, a human pianist performed a duet with AI. I directed the music, visuals, and AI interaction.',
+      'At X-Space, a computer listened to a pianist and answered on a second piano. I directed the music, visuals, and AI interaction.',
     href: '/art',
     action: 'View performances',
   },
