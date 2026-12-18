@@ -117,8 +117,12 @@ export default function Performance({ children }: { children: React.ReactNode })
   );
 }
 
+export function usePerformance() {
+  return useContext(Player)!;
+}
+
 export function HomeNavigation({ names }: { names: string[] }) {
-  const player = useContext(Player)!;
+  const player = usePerformance();
   const { step, piano, sound, start, stop } = player;
   const [chapter, setChapter] = useState(0);
   useEffect(() => {

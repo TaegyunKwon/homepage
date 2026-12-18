@@ -1,4 +1,5 @@
-import { Chapter, PageEnd } from '../../components/Chapter';
+import { PageEnd, TriadMark } from '../../components/Chapter';
+import Opening from './Opening';
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -7,7 +8,7 @@ import styles from '../../styles/About.module.css';
 export const metadata: Metadata = {
   title: 'About — Taegyun Kwon',
   description:
-    'I believe music is an intelligible object. What makes a melody recognizable when every pitch has changed?',
+    'Taegyun Kwon, music AI researcher, amateur pianist, and CEO of SORI, on what we hear when a melody changes.',
 };
 
 const interests = [
@@ -92,25 +93,45 @@ const awards = [
 export default function About() {
   return (
     <main className="inner">
-      <section className={styles.hero}>
-        <div className={styles.intro}>
-          <Chapter label="02 / About" title="Taegyun Kwon">
-            I believe music is an intelligible object.
-          </Chapter>
+      <header className={styles.intro}>
+        <p className="kicker">
+          <TriadMark />
+          02 / About
+        </p>
+        <h1>
+          How do we recognize a <em>melody</em>
+          <br /> when every pitch has changed?
+        </h1>
+        <p>
+          Listen for the second voice in bar five of Shostakovich’s Fugue in A major.
+          It keeps the opening rhythm and moves each of the 23 notes down a fourth.
+        </p>
+        <Opening />
+      </header>
+      <section className={styles.bio} aria-labelledby="name">
+        <Image
+          className={styles.portrait}
+          src="/images/about/프로필.webp"
+          alt=""
+          width={400}
+          height={500}
+          priority
+          sizes="(max-width: 620px) 82px, 160px"
+        />
+        <h2 id="name">Taegyun Kwon</h2>
+        <div className={styles.story}>
           <p>
-            Listen to the opening of Shostakovich’s A major fugue on this site. In the fifth bar, a
-            second voice repeats the first 23 notes a fourth lower. Every pitch has changed. How do I
-            know it’s the same melody?
+            At the piano, I can do the reverse. I can play the same notes twice and turn a question
+            into an answer just by waiting a little longer before the last note.
           </p>
           <p>
-            As an amateur pianist, I can turn the question around. I can play the same notes twice
-            and make a phrase sound like a question the first time and an answer the second. What
-            did I change?
+            As an amateur pianist, I hear that hesitation as part of the phrase. In my{' '}
+            <Link href="/publications">music AI research</Link>, I ask how a computer can hear it
+            too. I believe we can understand music by paying attention to choices like these.
           </p>
           <p>
-            In my <Link href="/publications">research</Link>, I ask which of those changes a computer
-            can hear. As CEO of <Link href="/projects#sori">SORI</Link>, I lead a team building tools
-            that let musicians trace what they hear in a recording back to the notes on the page.
+            As CEO of <Link href="/projects#sori">SORI</Link>, I lead a team building tools that
+            let musicians trace what they hear in a recording back to the notes on the page.
           </p>
           <div className={styles.actions}>
             <a href="/pdf/TGK_Resume.pdf" target="_blank" rel="noopener noreferrer">
@@ -119,17 +140,6 @@ export default function About() {
             <Link href="/projects#sori">My work at SORI ↗</Link>
           </div>
         </div>
-        <figure className={styles.portrait}>
-          <Image
-            src="/images/about/프로필.webp"
-            alt="Taegyun Kwon"
-            width={400}
-            height={500}
-            priority
-            sizes="(max-width: 700px) 82vw, 420px"
-          />
-          <figcaption>TAEGYUN KWON / 권태균</figcaption>
-        </figure>
       </section>
       <section className={styles.section} aria-labelledby="interests">
         <div className={styles.sectionLabel}>
