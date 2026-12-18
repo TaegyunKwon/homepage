@@ -1,4 +1,4 @@
-import { stretch, shaping } from './phrasing';
+import { pulse, performancePart } from './phrasing';
 import { createRoom } from './room';
 import { attacks, eighth, harmony, length, score } from './fugue';
 const roots = [...Array.from({ length: 10 }, (_, i) => 36 + i * 6), 45];
@@ -11,7 +11,7 @@ export function preparePiano() {
 }
 
 export function createPiano(
-  onNote: (key: number, part: number, seconds: number, level: number) => void,
+  onNote: (key: number, part: number, seconds: number, level: number, pedal: number) => void,
   onStep: (step: number) => void,
   reset?: () => void,
   prepared = preparePiano(),
@@ -106,6 +106,7 @@ export function createPiano(
     seconds: number,
     part = 3,
     endStep?: number,
+    pedal = 0,
   ) {
     const root = key === 45 ? 45 : Math.max(36, Math.min(90, Math.round(key / 6) * 6));
     const voice = ctx.createBufferSource();
@@ -116,7 +117,11 @@ export function createPiano(
     envelope.gain.setValueAtTime(0, when);
     envelope.gain.linearRampToValueAtTime(level, when + 0.018);
     if (endStep != null && endStep < length) holds.set(envelope, endStep);
-    else envelope.gain.setTargetAtTime(0.0001, when + seconds, part === 3 ? 0.21 : 0.145);
+    else if (pedal > 0) {
+      // The lifted key decays in the open pedal, then the damper closes.
+      envelope.gain.setTargetAtTime(0.0001, when + seconds, 0.45);
+      envelope.gain.setTargetAtTime(0.0001, when + seconds + pedal, 0.105);
+    } else envelope.gain.setTargetAtTime(0.0001, when + seconds, part === 3 ? 0.21 : 0.145);
     voices.add(envelope);
     if (part === 3) plucks.set(envelope, key);
     voice.onended = () => {
@@ -129,9 +134,9 @@ export function createPiano(
     voice.connect(envelope).connect(pan);
     pan.connect(channels[part]);
     voice.start(when);
-    voice.stop(when + seconds + 1.35);
+    voice.stop(when + seconds + pedal + 1.35);
     if (part === 3 && when < boundary.time) releaseDissonances(boundary.after, boundary.time);
-    at(when, () => onNote(key, part, seconds, level));
+    at(when, () => onNote(key, part, seconds, level, pedal));
   }
 
   function releaseDissonances(index: number, when: number) {
@@ -213,7 +218,7 @@ export function createPiano(
     next = Math.max(next, ctx.currentTime + 0.006);
     while (next < ctx.currentTime + 0.085) {
       const current = step;
-      const interval = (eighth * (expressive ? stretch[current] : 1)) / (1 + 0.06 * lift);
+      const interval = (eighth * (expressive ? pulse[current] : 1)) / (1 + 0.06 * lift);
       period = interval;
       boundary = { before: boundary.after, after: current, time: next };
       holds.forEach((end, gain) => {
@@ -224,8 +229,17 @@ export function createPiano(
       releaseDissonances(current, next);
       at(next, () => onStep(current));
       for (const n of attacks[current]) {
-        const gain = expressive ? shaping(current, n.part) : 1;
-        play(n.pitch, next, n.level * gain, n.duration * interval, n.part, n.step + n.duration);
+        if (!expressive) {
+          play(n.pitch, next, n.level, n.duration * interval, n.part, n.step + n.duration);
+          continue;
+        }
+        const take = performancePart[n.index];
+        let duration = 0;
+        for (let i = current; i < current + n.duration; i++) {
+          duration += (eighth * pulse[i]) / (1 + 0.06 * lift);
+        }
+        const held = Math.max(0.055, duration * take.gate - take.delay);
+        play(n.pitch, next + take.delay, take.level, held, n.part, undefined, take.pedal);
       }
       next += interval;
       if (++step === length) break;

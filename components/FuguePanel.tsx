@@ -134,7 +134,7 @@ export default function FuguePanel({
         </label>
         <label
           className={styles.follow}
-          title="Shape subject entries, balance overlapping voices and ease into the final chord"
+          title="SORI score-to-performance model · timing, touch, key release and pedal"
         >
           <input
             type="checkbox"
@@ -144,7 +144,7 @@ export default function FuguePanel({
               piano.current?.phrase(e.target.checked);
             }}
           />
-          Phrasing
+          Phrasing · S2P
         </label>
       </div>
       <label className={styles.row}>

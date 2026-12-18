@@ -55,6 +55,7 @@ export function createStage(
       'Play along with the fugue. Drag through the light or use keys 1 to 9.',
     );
   }
+  else surface.dataset.particles = 'true';
   let chord = harmony(measure.current),
     step = measure.current;
   const triangle = createTriangle(chord.pcs);
@@ -194,7 +195,7 @@ export function createStage(
         const weight = approach(wake[index + 2], finger ? 0.38 : 0, dt, finger ? lag : lag + 0.4);
         wake[index + 2] = weight < 0.001 ? 0 : weight;
       }
-      glass.draw(w, h, s, phase, still ? 1 : bloom, spectrum.lamps, wake);
+      glass.draw(w, h, s, phase * 2.25, still ? 1 : bloom, spectrum.glass, wake, still ? undefined : spectrum.expression);
       return;
     }
     const ribbons = particles!;

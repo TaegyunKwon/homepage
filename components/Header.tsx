@@ -23,7 +23,7 @@ export function SiteHeader({ player }: { player: ReturnType<typeof usePlayer> })
     return () => document.removeEventListener('pointerdown', close);
   }, [open]);
   const soundText = {
-    ready: home ? 'Sound on' : 'Play piano',
+    ready: 'Play piano',
     loading: 'Loading',
     playing: 'Sound on',
     ended: 'Replay',
@@ -31,7 +31,7 @@ export function SiteHeader({ player }: { player: ReturnType<typeof usePlayer> })
     blocked: 'Tap to play',
     error: 'Retry audio',
   };
-  const enabled = (home && status === 'ready') || status === 'loading' || status === 'playing';
+  const enabled = status === 'loading' || status === 'playing';
   return (
     <header className={styles.header} data-home={home}>
       <Link className={styles.logo} href={home ? '#intro' : '/'} aria-label="Taegyun Kwon home">

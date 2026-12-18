@@ -10,13 +10,13 @@
 .instrument::before, .instrument::after {
   content:''; position:absolute; inset:0; pointer-events:none;
 }
-.instrument::before {
+.instrument:has([data-particles])::before {
   background:
     radial-gradient(ellipse 41% 57% at 74% 43%,#69645a2c,transparent 95%),
     radial-gradient(ellipse 58% 47% at 68% 71%,#31395635, transparent 90%),
     radial-gradient(ellipse 50% 57% at 20% 63%,#211b211f,transparent);
 }
-.instrument::after {
+.instrument:has([data-particles])::after {
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 186 186' width='186' height='186'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath filter='url(%23n)' opacity='1' d='M0 0h186v186H0z'/%3E%3C/svg%3E");
   opacity:.058; z-index:1;
 }

@@ -22,12 +22,15 @@ export default function Performance({ children }: { children: React.ReactNode })
   const [spectrum] = useState(createLight);
   const strikes = useRef(new Map<number, Strike>());
   const measure = useRef(0);
-  const reset = useCallback(() => strikes.current.clear(), []);
+  const reset = useCallback(() => {
+    strikes.current.clear();
+    spectrum.releaseKeys(performance.now());
+  }, [spectrum]);
   const onNote = useCallback(
-    (note: number, part: number, seconds: number, level: number) => {
+    (note: number, part: number, seconds: number, level: number, pedal: number) => {
       const start = performance.now();
       // Deposit every onset, even if two voices strike the same note in one frame.
-      spectrum.expose(note, level, seconds, start);
+      spectrum.expose(note, level, seconds, start, pedal);
       const roll = document.querySelector('[data-piano-roll]');
       if (roll && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
         roll.querySelectorAll(`[data-midi="${note}"]`).forEach((key) => {
