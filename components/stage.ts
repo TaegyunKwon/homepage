@@ -2,6 +2,7 @@ import { harmony } from './fugue';
 import { opening, returns, staffSlot } from './staff';
 import { type createLight, frequency, wavelength } from './light';
 import { createRibbons } from './ribbons';
+import { createRose } from './rose';
 import { createGlass } from './glass';
 import { anchor, circle, createTriangle } from './triangle';
 import { createDust } from './dust';
@@ -11,6 +12,7 @@ const tau = 2 * Math.PI,
   samples = 288;
 const { sin, cos, exp } = Math;
 const slots = [-27, 0, 27];
+const octaveRadii = [0.48, 1, 1.95];
 export type Strike = { start: number; until: number; part: number };
 type Finger = {
   fromX: number;
@@ -43,16 +45,19 @@ export function createStage(
   const nodes = Array.from({ length: 9 }, () => ({ x: 0, y: 0, glow: 0 }));
   const line = Array.from({ length: samples }, () => ({ x: 0, y: 0, u: 0, v: 0 }));
   const pulls = Array.from({ length: 3 }, () => ({ x: 0, y: 0, at: 0, pressure: 0 }));
-  const glassMode = new URLSearchParams(location.search).get('light') === 'glass';
+  const study = new URLSearchParams(location.search).get('light');
+  const glassMode = study === 'glass';
+  const roseMode = !glassMode && study !== 'particles';
   let glass = glassMode ? createGlass(surface) : null;
-  let particles = glassMode ? null : createRibbons(surface, samples);
+  let rose = roseMode ? createRose(surface) : null;
+  let particles = glassMode || roseMode ? null : createRibbons(surface, samples);
   if (glassMode) {
     surface.dataset.glass = 'true';
     canvas.setAttribute(
       'aria-label',
       'Play along with the fugue. Drag through the light or use keys 1 to 9.',
     );
-  } else surface.dataset.particles = 'true';
+  } else surface.dataset.particles = roseMode ? 'rose' : 'true';
   let chord = harmony(measure.current),
     step = measure.current;
   const triangle = createTriangle(chord.pcs);
@@ -115,6 +120,7 @@ export function createStage(
   }
   function restore() {
     if (glassMode) glass = createGlass(surface);
+    else if (roseMode) rose = createRose(surface);
     else particles = createRibbons(surface, samples);
     dirty = true;
   }
@@ -152,11 +158,11 @@ export function createStage(
     // and pointer motion never accelerate the field or change its bearing.
     if (!still) clock += dt;
     arch = approach(arch, breath.arch, dt, 0.48);
-    const phase = clock * 0.135;
+    const phase = roseMode ? 0 : clock * 0.135;
     const sway = 0.5 * sin(phase * 0.83);
     const lift = still ? 0 : arch * 0.034 - settle * 0.046;
     const bloom = 1 + 0.082 * sin(phase * 2) + lift + 0.028 * breath.pickup;
-    const audio = readSpectrum();
+    const audio = rose ? undefined : readSpectrum();
     const flashes = Array(9).fill(0);
     for (const [pitch, strike] of Array.from(strikes)) {
       if (time > strike.until + 710) {
@@ -171,101 +177,120 @@ export function createStage(
     for (let i = 0; i < 9; i++) {
       nodes[i].glow = approach(nodes[i].glow, flashes[i], dt, flashes[i] > 0.1 ? 0.09 : 0.29);
     }
-    for (let k = 0; k < 3; k++) {
-      const pc = triangle.vertices[k].pc;
-      const slot = chord.notes.findIndex((n) => n % 12 === pc);
-      notes[k] = chord.notes[slot];
-      const energy = Math.max(nodes[slot].glow, nodes[slot + 3].glow, nodes[slot + 6].glow);
-      resonance[k] = approach(resonance[k], energy, dt, 0.42);
-      phases[k] = phase + 0.28 * sin(phase + (k * tau) / 3);
-      powers[k] = 0.6 + 0.1 * resonance[k] + Math.log1p(34000 * (audio?.[pc] ?? 0)) * 0.19;
+    if (!rose) {
+      for (let k = 0; k < 3; k++) {
+        const pc = triangle.vertices[k].pc;
+        const slot = chord.notes.findIndex((n) => n % 12 === pc);
+        notes[k] = chord.notes[slot];
+        const energy = Math.max(nodes[slot].glow, nodes[slot + 3].glow, nodes[slot + 6].glow);
+        resonance[k] = approach(resonance[k], energy, dt, 0.42);
+        phases[k] = phase + 0.28 * sin(phase + (k * tau) / 3);
+        powers[k] = 0.6 + 0.1 * resonance[k] + Math.log1p(34000 * (audio?.[pc] ?? 0)) * 0.19;
+      }
+      spectrum.update(notes, powers, triangle.levels, dt, still, time);
     }
-    spectrum.update(notes, powers, triangle.levels, dt, still, time);
-    const ribbons = particles!;
     ctx.clearRect(-center, -h / 2, span, h);
     drawSubject(phase, still ? undefined : playhead);
-    ribbons.begin(w, h, s);
-    for (let k = 0; k < 3; k++) {
-      const corner = triangle.vertices[k];
-      const slot = chord.notes.indexOf(notes[k]);
-      const a = corner.bearing;
-      const shift = (k * tau) / 3;
-      const strength = resonance[k];
-      const pickup = still ? 0 : breath.pickup * (breath.pitch === corner.pc ? 0.025 : 0.012);
-      const pull = pulls[k];
-      const finger = Array.from(fingers.values()).find((f) => !f.pending && f.slot % 3 === slot);
-      if (finger) {
-        pull.at = approach(pull.at, (tau * slots[Math.floor(finger.slot / 3)]) / samples, dt, 0.086);
-        const dx = finger.x - nodes[finger.slot].x,
-          dy = finger.y - nodes[finger.slot].y;
-        const ratio = Math.min(0.46, (s * 0.25) / Math.max(1, Math.hypot(dx, dy)));
-        pull.x = approach(pull.x, dx * ratio, dt, 0.105);
-        pull.y = approach(pull.y, dy * ratio, dt, 0.105);
-      } else {
-        pull.x *= exp(-dt / 0.32);
-        pull.y *= exp(-dt / 0.32);
-      }
-      pull.pressure = approach(pull.pressure, finger ? 1 : 0, dt, finger ? 0.09 : 0.43);
-      const bend = sin(sway + shift);
-      for (let j = 0; j < samples; j++) {
-        const t = (tau * j) / samples;
-        const free = 1 - ((1 + cos(t)) / 2) ** 2;
-        const q = 3 * t + 0.57 * sin(phases[k]);
-        // Sway about a resting shape, without circulating around the ring.
-        const radius =
-          anchor +
-          0.14 * (1 - cos(2 * t)) +
-          0.082 * sin(3 * t) * bend +
-          free *
-            (0.16 * cos(q) +
-              0.122 * sin(t + 0.78 * sin(phase) + shift) +
-              lift +
-              pickup +
-              0.025 * strength);
-        const theta = a + t + 0.26 * sin(2 * t) * sin(phase + shift) + free * 0.32 * bend;
-        const warp = free * 0.29 * sin(2 * t + shift + sway + 0.9);
-        const x = radius * sin(theta) + warp - 0.19 * sin(t) * cos(shift + phase);
-        const y = -radius * cos(theta) - 0.74 * warp + 0.14 * sin(t) * sin(shift + phase);
-        const twist = theta + 0.85 * sin(t * 2 + 0.7 * sin(phase) + shift);
-        const width =
-          (0.22 + 0.255 * free + 0.09 * cos(3 * t + 0.58 * sin(phase))) *
-          (1 + lift + 2 * pickup + strength * 0.1);
-        const v = line[j];
-        v.x = s * x;
-        v.y = s * y;
-        for (let octave = 0; octave < 3; octave++) {
-          if (j !== (slots[octave] + samples) % samples) continue;
-          const node = nodes[slot + 3 * octave];
-          // A new note is playable immediately, even as its light fades in.
-          node.x = octave === 1 ? circle[corner.pc].x * s : v.x;
-          node.y = octave === 1 ? circle[corner.pc].y * s : v.y;
+    if (rose) {
+      // One playable point per octave, all on the same pitch radius.
+      nodes.forEach((node, i) => {
+        const point = circle[chord.notes[i] % 12];
+        const radius = s * octaveRadii[Math.floor(i / 3)];
+        node.x = point.x * radius;
+        node.y = point.y * radius;
+      });
+      const exposure = 1 + 0.075 * sin(clock * 0.31) + 0.12 * arch - 0.18 * settle;
+      if (s) rose.draw(w, h, s, spectrum.updateGlass(time), still ? 1 : exposure);
+    } else {
+      const ribbons = particles!;
+      ribbons.begin(w, h, s);
+      for (let k = 0; k < 3; k++) {
+        const corner = triangle.vertices[k];
+        const slot = chord.notes.indexOf(notes[k]);
+        const a = corner.bearing;
+        const shift = (k * tau) / 3;
+        const strength = resonance[k];
+        const pickup = still ? 0 : breath.pickup * (breath.pitch === corner.pc ? 0.025 : 0.012);
+        const pull = pulls[k];
+        const finger = Array.from(fingers.values()).find((f) => !f.pending && f.slot % 3 === slot);
+        if (finger) {
+          pull.at = approach(
+            pull.at,
+            (tau * slots[Math.floor(finger.slot / 3)]) / samples,
+            dt,
+            0.086,
+          );
+          const dx = finger.x - nodes[finger.slot].x,
+            dy = finger.y - nodes[finger.slot].y;
+          const ratio = Math.min(0.46, (s * 0.25) / Math.max(1, Math.hypot(dx, dy)));
+          pull.x = approach(pull.x, dx * ratio, dt, 0.105);
+          pull.y = approach(pull.y, dy * ratio, dt, 0.105);
+        } else {
+          pull.x *= exp(-dt / 0.32);
+          pull.y *= exp(-dt / 0.32);
         }
-        if (!still) {
-          const weight = exp(-8 * (1 - cos(t - pull.at)));
-          v.x += weight * pull.x;
-          v.y += weight * pull.y;
+        pull.pressure = approach(pull.pressure, finger ? 1 : 0, dt, finger ? 0.09 : 0.43);
+        const bend = sin(sway + shift);
+        for (let j = 0; j < samples; j++) {
+          const t = (tau * j) / samples;
+          const free = 1 - ((1 + cos(t)) / 2) ** 2;
+          const q = 3 * t + 0.57 * sin(phases[k]);
+          // Sway about a resting shape, without circulating around the ring.
+          const radius =
+            anchor +
+            0.14 * (1 - cos(2 * t)) +
+            0.082 * sin(3 * t) * bend +
+            free *
+              (0.16 * cos(q) +
+                0.122 * sin(t + 0.78 * sin(phase) + shift) +
+                lift +
+                pickup +
+                0.025 * strength);
+          const theta = a + t + 0.26 * sin(2 * t) * sin(phase + shift) + free * 0.32 * bend;
+          const warp = free * 0.29 * sin(2 * t + shift + sway + 0.9);
+          const x = radius * sin(theta) + warp - 0.19 * sin(t) * cos(shift + phase);
+          const y = -radius * cos(theta) - 0.74 * warp + 0.14 * sin(t) * sin(shift + phase);
+          const twist = theta + 0.85 * sin(t * 2 + 0.7 * sin(phase) + shift);
+          const width =
+            (0.22 + 0.255 * free + 0.09 * cos(3 * t + 0.58 * sin(phase))) *
+            (1 + lift + 2 * pickup + strength * 0.1);
+          const v = line[j];
+          v.x = s * x;
+          v.y = s * y;
+          for (let octave = 0; octave < 3; octave++) {
+            if (j !== (slots[octave] + samples) % samples) continue;
+            const node = nodes[slot + 3 * octave];
+            // A new note is playable immediately, even as its light fades in.
+            node.x = octave === 1 ? circle[corner.pc].x * s : v.x;
+            node.y = octave === 1 ? circle[corner.pc].y * s : v.y;
+          }
+          if (!still) {
+            const weight = exp(-8 * (1 - cos(t - pull.at)));
+            v.x += weight * pull.x;
+            v.y += weight * pull.y;
+          }
+          v.u = s * width * sin(twist) * sin(q + 0.74 + shift);
+          v.v = -s * width * cos(twist) * cos(q + 0.21 + shift);
         }
-        v.u = s * width * sin(twist) * sin(q + 0.74 + shift);
-        v.v = -s * width * cos(twist) * cos(q + 0.21 + shift);
+        ribbons.draw(
+          line,
+          spectrum.bands[k],
+          k,
+          105 * sin(phases[k]) + 36 * strength + 78 * pull.pressure,
+          1 + 0.23 * pull.pressure,
+          phase,
+        );
       }
-      ribbons.draw(
-        line,
-        spectrum.bands[k],
-        k,
-        105 * sin(phases[k]) + 36 * strength + 78 * pull.pressure,
-        1 + 0.23 * pull.pressure,
-        phase,
-      );
+      ribbons.finish(spectrum.bands, spectrum.lamps, still ? 1 : bloom);
     }
-    ribbons.finish(spectrum.bands, spectrum.lamps, still ? 1 : bloom);
     // The fine structure stays readable through the optical interference.
     ctx.lineWidth = 0.85;
-    ctx.strokeStyle = 'rgba(217,241,231,.12)';
+    ctx.strokeStyle = roseMode ? 'rgba(195,213,241,.085)' : 'rgba(217,241,231,.12)';
     ctx.beginPath();
     ctx.arc(0, 0, s * anchor, 0, tau);
     ctx.stroke();
     for (const { pcs, level } of triangle.layers) {
-      ctx.globalAlpha = level;
+      ctx.globalAlpha = level * (roseMode ? 0.58 : 1);
       ctx.beginPath();
       for (const pc of pcs) ctx.lineTo(circle[pc].x * s, circle[pc].y * s);
       ctx.closePath();
@@ -276,7 +301,7 @@ export function createStage(
       const { x, y } = circle[pc];
       const level = triangle.levels[pc];
       ctx.globalAlpha = 0.34 + 0.48 * level;
-      dot(x * s, y * s, 1.15 + level * 2.1, '#fff5dc');
+      dot(x * s, y * s, roseMode ? 0.8 + level * 1.5 : 1.15 + level * 2.1, '#fff5dc');
     }
     ctx.globalAlpha = 1;
     drawTrails(time, dt);
@@ -296,8 +321,8 @@ export function createStage(
         ctx.fillStyle = glow;
         ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
       }
-      dot(x, y, (middle ? 3.25 : 2) + playing * 0.95, '#fff9e9');
-      if (selected || playing > 0.02) {
+      dot(x, y, (roseMode ? (middle ? 2.1 : 1.3) : middle ? 3.25 : 2) + playing * 0.95, '#fff9e9');
+      if (selected || (!roseMode && playing > 0.02)) {
         ctx.strokeStyle = '#d7efe8';
         ctx.globalAlpha = selected ? 0.63 : visibility * playing * 0.47;
         ctx.beginPath();
@@ -338,7 +363,8 @@ export function createStage(
     const space = Math.min(s * 0.028, (span * length) / 55);
     const y = (u: number, line: number) => {
       const t = (u - 0.56) * Math.PI;
-      const arc = 0.315 * cos(Math.PI * (u - 0.15)) - 0.074 * sin(t * 2.3) + 0.014 * bend * sin(t * 3);
+      const arc =
+        0.315 * cos(Math.PI * (u - 0.15)) - 0.074 * sin(t * 2.3) + 0.014 * bend * sin(t * 3);
       const gap = space * (1.1 - 0.74 * cos(t * 3 + 0.22 * bend));
       return h * (portrait ? 0.82 * arc : arc) + line * gap;
     };
@@ -346,7 +372,9 @@ export function createStage(
     ctx.lineWidth = 0.7;
     dust.staff(span, center, phase, y);
     const entry =
-      playhead == null ? undefined : returns.find((start) => playhead >= start && playhead < start + 32);
+      playhead == null
+        ? undefined
+        : returns.find((start) => playhead >= start && playhead < start + 32);
     const beat = entry == null ? -1 : playhead! - entry;
     motif.forEach((note, i) => {
       const u = origin + (length * note.step) / 32;
@@ -481,6 +509,7 @@ export function createStage(
     cancelAnimationFrame(raf);
     particles?.dispose();
     glass?.dispose();
+    rose?.dispose();
     observer.disconnect();
     moveStage?.cancel();
     surface.removeEventListener('webglcontextlost', preventLoss);

@@ -21,7 +21,7 @@ type Layer = {
 // Four stable coordinates per grain. Resizing the viewport samples a
 // prefix of the same cloud, never a freshly randomised frame.
 const grains = 24000;
-function constellation(count: number) {
+export function constellation(count: number) {
   let state = 234079;
   const data = new Float32Array(count * 4);
   for (let i = 0; i < data.length; i++) {
@@ -67,7 +67,7 @@ void main(){
   float intensity=(.065+.18*fringe+.31*rare)*envelope*(1.-.57*depth);
   radiance=channel*intensity;
 }`;
-const dust = `#version 300 es
+export const dust = `#version 300 es
 precision highp float;
 in vec3 radiance;
 out vec4 result;

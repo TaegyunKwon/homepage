@@ -176,3 +176,7 @@
     mask-image:linear-gradient(transparent,#000a 60%,#000d);
   }
 }
+
+.instrument:has([data-particles=rose])::before {
+  background:radial-gradient(ellipse 36% 56% at 70% 50%,#22244445,transparent);
+}
