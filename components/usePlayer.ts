@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { defaultReverb } from './room';
-import { createPiano, preparePiano } from './piano';
+import { type KeyGate, createPiano, preparePiano } from './piano';
 type Sound = 'ready' | 'loading' | 'blocked' | 'playing' | 'ended' | 'off' | 'error';
 
 export function usePlayer(
@@ -35,14 +35,14 @@ export function usePlayer(
   }, [change, reset]);
 
   const start = useCallback(
-    (slot?: number, target?: number) => {
+    (slot?: number, target?: number, gate?: KeyGate) => {
       if (piano.current) {
         if (piano.current.blocked()) void piano.current.resume().catch(stop);
         if (target != null) {
           piano.current.seek(target);
           if (sound.current === 'ended') change('playing');
         }
-        if (slot != null) piano.current.manual(slot);
+        if (slot != null) piano.current.manual(slot, gate);
         return;
       }
       change('loading');
@@ -61,7 +61,7 @@ export function usePlayer(
             change('blocked');
         }, 500);
         instrument
-          .start(target ?? 0, volume.current, slot)
+          .start(target ?? 0, volume.current, slot, gate)
           .then(() => {
             if (piano.current === instrument) change('playing');
           })

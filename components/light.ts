@@ -56,10 +56,12 @@ export function createLight() {
   }
   function expose(note: number, level: number, seconds: number, time: number, pedal = 0) {
     advance(time);
-    voices.push({ note, start: time, level, held: seconds, pedal });
+    const voice = { note, start: time, level, held: seconds, pedal };
+    voices.push(voice);
     const dose = level * (2.25 + 0.85 * Math.min(seconds + pedal, 1.6));
     stored[note % 12] += dose;
     attack[note % 12] += dose;
+    return voice;
   }
   function releaseKeys(time: number) {
     for (const key of voices) {

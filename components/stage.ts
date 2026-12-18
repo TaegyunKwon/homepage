@@ -1,3 +1,5 @@
+import type { createMemory } from './memory';
+import type { KeyGate } from './piano';
 import { harmony } from './fugue';
 import { opening, returns, staffSlot } from './staff';
 import { type createLight, frequency, wavelength } from './light';
@@ -22,6 +24,9 @@ type Finger = {
   x: number;
   y: number;
   pending: boolean;
+  timer?: number;
+  gate?: KeyGate;
+  born: number;
 };
 const approach = (x: number, target: number, dt: number, seconds: number) =>
   x + (target - x) * (1 - exp(-dt / seconds));
@@ -31,23 +36,53 @@ export function createStage(
   canvas: HTMLCanvasElement,
   measure: { current: number },
   spectrum: ReturnType<typeof createLight>,
+  memory: ReturnType<typeof createMemory>,
   strikes: Map<number, Strike>,
-  pluck: (slot: number) => void,
+  pluck: (slot: number, target?: number, gate?: KeyGate) => void,
   readSpectrum: () => Float32Array | undefined,
   position: () => number | undefined,
 ) {
   const ctx = canvas.getContext('2d')!;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const fingers = new Map<number, Finger>();
+  const releases: {
+    x: number;
+    y: number;
+    slot: number;
+    at: number;
+    mass: number;
+    ax: number;
+    ay: number;
+  }[] = [];
+  function lift(f: Finger) {
+    window.clearTimeout(f.timer);
+    if (!f.gate) return;
+    f.gate.up = true;
+    f.gate.damp?.();
+    f.gate = undefined;
+  }
+  function sound(f: Finger) {
+    lift(f);
+    if (remembering) f.gate = { up: false };
+    pluck(f.slot, undefined, f.gate);
+  }
   const dust = createDust(ctx);
   const motif = opening.map((n) => ({ ...n, x: 0, y: 0, slot: 0 }));
   let bead = -1;
   const nodes = Array.from({ length: 9 }, () => ({ x: 0, y: 0, glow: 0 }));
   const line = Array.from({ length: samples }, () => ({ x: 0, y: 0, u: 0, v: 0 }));
-  const pulls = Array.from({ length: 3 }, () => ({ x: 0, y: 0, at: 0, pressure: 0 }));
+  const pulls = Array.from({ length: 3 }, () => ({
+    x: 0,
+    y: 0,
+    at: 0,
+    pressure: 0,
+    tipX: 0,
+    tipY: 0,
+  }));
   const study = new URLSearchParams(location.search).get('light');
   const glassMode = study === 'glass';
-  const roseMode = !glassMode && study !== 'particles';
+  const roseMode = study === 'rose';
+  const remembering = !roseMode && !glassMode && study !== 'particles';
   let glass = glassMode ? createGlass(surface) : null;
   let rose = roseMode ? createRose(surface) : null;
   let particles = glassMode || roseMode ? null : createRibbons(surface, samples);
@@ -57,7 +92,7 @@ export function createStage(
       'aria-label',
       'Play along with the fugue. Drag through the light or use keys 1 to 9.',
     );
-  } else surface.dataset.particles = roseMode ? 'rose' : 'true';
+  } else surface.dataset.particles = roseMode ? 'rose' : remembering ? 'memory' : 'true';
   let chord = harmony(measure.current),
     step = measure.current;
   const triangle = createTriangle(chord.pcs);
@@ -98,6 +133,7 @@ export function createStage(
       moveStage?.cancel();
       hover = bead = -1;
       dust.clear();
+      releases.length = 0;
       if (!glassMode && !reduce.matches) {
         stage.style.transformOrigin = `${center}px ${canvas.offsetTop + h / 2}px`;
         moveStage = stage.animate(
@@ -158,7 +194,7 @@ export function createStage(
     // and pointer motion never accelerate the field or change its bearing.
     if (!still) clock += dt;
     arch = approach(arch, breath.arch, dt, 0.48);
-    const phase = roseMode ? 0 : clock * 0.135;
+    const phase = roseMode ? 0 : clock * (remembering ? 0.083 : 0.135);
     const sway = 0.5 * sin(phase * 0.83);
     const lift = still ? 0 : arch * 0.034 - settle * 0.046;
     const bloom = 1 + 0.082 * sin(phase * 2) + lift + 0.028 * breath.pickup;
@@ -190,6 +226,10 @@ export function createStage(
       spectrum.update(notes, powers, triangle.levels, dt, still, time);
     }
     ctx.clearRect(-center, -h / 2, span, h);
+    if (remembering) {
+      memory.field(spectrum.updateGlass(time), triangle.levels, dt);
+      memory.draw(ctx, s, time, still);
+    }
     drawSubject(phase, still ? undefined : playhead);
     if (rose) {
       // One playable point per octave, all on the same pitch radius.
@@ -214,6 +254,8 @@ export function createStage(
         const pull = pulls[k];
         const finger = Array.from(fingers.values()).find((f) => !f.pending && f.slot % 3 === slot);
         if (finger) {
+          pull.tipX = finger.x;
+          pull.tipY = finger.y;
           pull.at = approach(
             pull.at,
             (tau * slots[Math.floor(finger.slot / 3)]) / samples,
@@ -271,6 +313,19 @@ export function createStage(
           }
           v.u = s * width * sin(twist) * sin(q + 0.74 + shift);
           v.v = -s * width * cos(twist) * cos(q + 0.21 + shift);
+          if (remembering && !still) {
+            memory.attract(v, s);
+            if (pull.pressure > 0.001 && s > 0) {
+              const dx = pull.tipX - v.x,
+                dy = pull.tipY - v.y;
+              const q = Math.max(0, 1 - (dx * dx + dy * dy) / (0.31 * s * s));
+              const weight = q * q * 0.68 * pull.pressure;
+              v.x += weight * dx;
+              v.y += weight * dy;
+              v.u *= 1 - weight;
+              v.v *= 1 - weight;
+            }
+          }
         }
         ribbons.draw(
           line,
@@ -290,7 +345,7 @@ export function createStage(
     ctx.arc(0, 0, s * anchor, 0, tau);
     ctx.stroke();
     for (const { pcs, level } of triangle.layers) {
-      ctx.globalAlpha = level * (roseMode ? 0.58 : 1);
+      ctx.globalAlpha = level * (roseMode ? 0.58 : remembering ? 0.68 : 1);
       ctx.beginPath();
       for (const pc of pcs) ctx.lineTo(circle[pc].x * s, circle[pc].y * s);
       ctx.closePath();
@@ -382,7 +437,8 @@ export function createStage(
       note.x = u * span - center;
       note.y = y(u, note.height);
       const age = beat - note.step;
-      const light = bead === i ? 1 : age < 0 ? 0 : exp(-age / 1.5);
+      const light =
+        bead === i ? 1 : remembering ? Math.min(1, memory.staff[i]) : age < 0 ? 0 : exp(-age / 1.5);
       ctx.globalAlpha = 0.62 + 0.38 * light;
       dot(note.x, note.y, 0.9 + note.duration * 0.36 + light * 1.7, '#f4dfb3');
       if (light > 0.01) {
@@ -408,8 +464,23 @@ export function createStage(
         node = nodes[finger.slot];
       finger.fromX = approach(finger.fromX, node.x, dt, 0.082);
       finger.fromY = approach(finger.fromY, node.y, dt, 0.082);
-      dust.thread(finger.fromX, finger.fromY, x, y, clock);
+      if (remembering && !reduce.matches) {
+        const mass = 1 - exp(-Math.max(0, time - finger.born) / 390);
+        dust.silk(finger.fromX, finger.fromY, x, y, mass, 0);
+      } else dust.thread(finger.fromX, finger.fromY, x, y, clock);
       dot(x, y, 3, '#fff');
+    }
+    for (let i = releases.length - 1; i >= 0; i--) {
+      const release = releases[i];
+      const u = Math.max(0, (time - release.at) / 1470);
+      if (u >= 1 || reduce.matches) {
+        releases.splice(i, 1);
+        continue;
+      }
+      const target = nodes[(release.slot % 3) + 3];
+      release.ax = approach(release.ax, target.x, dt, 0.18);
+      release.ay = approach(release.ay, target.y, dt, 0.18);
+      dust.silk(release.ax, release.ay, release.x, release.y, release.mass, u);
     }
     ctx.globalAlpha = 1;
     ctx.lineWidth = 0.85;
@@ -451,8 +522,26 @@ export function createStage(
     hover = pt.slot;
     dirty = true;
     const pending = e.pointerType === 'touch';
-    fingers.set(e.pointerId, { ...pt, fromX: pt.x, fromY: pt.y, when: e.timeStamp, pending });
-    if (!pending) pluck(pt.slot);
+    const finger: Finger = {
+      ...pt,
+      fromX: pt.x,
+      fromY: pt.y,
+      when: e.timeStamp,
+      born: e.timeStamp,
+      pending,
+    };
+    fingers.set(e.pointerId, finger);
+    if (!pending) sound(finger);
+    else if (remembering) {
+      // Give vertical scrolling first refusal. A deliberate stationary
+      // touch should play without needing a horizontal drag.
+      finger.timer = window.setTimeout(() => {
+        if (!finger.pending || fingers.get(e.pointerId) !== finger) return;
+        finger.pending = false;
+        sound(finger);
+        dirty = true;
+      }, 185);
+    }
   }
   function move(e: PointerEvent) {
     const pt = locate(e);
@@ -467,22 +556,37 @@ export function createStage(
     if (pending) {
       const dx = Math.abs(pt.x - f.x),
         dy = Math.abs(pt.y - f.y);
+      if (dy > 7 && dy > dx) window.clearTimeout(f.timer);
       if (dx < 7 || dx < dy) return;
       f.pending = false;
     }
-    if (!glassMode && !reduce.matches) dust.emit(f.x, f.y, pt.x, pt.y, e.timeStamp);
+    if (!glassMode && !remembering && !reduce.matches) dust.emit(f.x, f.y, pt.x, pt.y, e.timeStamp);
     f.x = pt.x;
     f.y = pt.y;
     dirty = true;
     if (!pending && (f.slot === pt.slot || e.timeStamp - f.when < 85)) return;
     f.slot = pt.slot;
     f.when = e.timeStamp;
-    pluck(pt.slot);
+    sound(f);
   }
   function end(e: PointerEvent) {
     const finger = fingers.get(e.pointerId);
     if (e.type === 'pointerup' && finger?.pending && Math.abs(locate(e).y - finger.y) < 12)
       pluck(finger.slot);
+    if (finger) {
+      lift(finger);
+      if (remembering && !finger.pending && !reduce.matches) {
+        releases.push({
+          ax: finger.fromX,
+          ay: finger.fromY,
+          x: finger.x,
+          y: finger.y,
+          slot: finger.slot,
+          at: e.timeStamp,
+          mass: 1 - exp(-Math.max(0, e.timeStamp - finger.born) / 390),
+        });
+      }
+    }
     fingers.delete(e.pointerId);
     hover = bead = -1;
     dirty = true;
@@ -507,6 +611,7 @@ export function createStage(
   canvas.addEventListener('pointerleave', end);
   return () => {
     cancelAnimationFrame(raf);
+    fingers.forEach(lift);
     particles?.dispose();
     glass?.dispose();
     rose?.dispose();

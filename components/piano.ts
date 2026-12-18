@@ -3,6 +3,8 @@ import { createRoom } from './room';
 import { attacks, eighth, harmony, length, score } from './fugue';
 const roots = [...Array.from({ length: 10 }, (_, i) => 36 + i * 6), 45];
 
+// One gate per pointer. A tap can end before the samples have decoded.
+export type KeyGate = { up: boolean; damp?: () => void; shorten?: (seconds: number) => void };
 export function preparePiano() {
   const ctx = new AudioContext();
   const main = ctx.createGain();
@@ -11,7 +13,15 @@ export function preparePiano() {
 }
 
 export function createPiano(
-  onNote: (key: number, part: number, seconds: number, level: number, pedal: number) => void,
+  onNote: (
+    key: number,
+    part: number,
+    seconds: number,
+    level: number,
+    pedal: number,
+    index?: number,
+    gate?: KeyGate,
+  ) => void,
   onStep: (step: number) => void,
   reset?: () => void,
   prepared = preparePiano(),
@@ -81,8 +91,8 @@ export function createPiano(
     disposed = false,
     expressive = true,
     followsScroll = false;
-  let pendingSlot: number | undefined;
-  const plucks = new Map<GainNode, number>();
+  const waiting = new Map<KeyGate | undefined, number>();
+  const plucks = new Map<GainNode, { key: number; gate?: KeyGate; when: number }>();
   // Time a long pedal's release against the score even if tempo changes while it rings.
   const holds = new Map<GainNode, number>();
   const lights = new Set<number>();
@@ -107,6 +117,8 @@ export function createPiano(
     part = 3,
     endStep?: number,
     pedal = 0,
+    index?: number,
+    gate?: KeyGate,
   ) {
     const root = key === 45 ? 45 : Math.max(36, Math.min(90, Math.round(key / 6) * 6));
     const voice = ctx.createBufferSource();
@@ -122,8 +134,17 @@ export function createPiano(
       envelope.gain.setTargetAtTime(0.0001, when + seconds, 0.45);
       envelope.gain.setTargetAtTime(0.0001, when + seconds + pedal, 0.105);
     } else envelope.gain.setTargetAtTime(0.0001, when + seconds, part === 3 ? 0.21 : 0.145);
+    if (gate && !gate.up) {
+      gate.damp = () => {
+        if (!plucks.has(envelope)) return;
+        // Settle into the room even on a very quick brush of the key.
+        const lift = Math.max(when + 0.32, ctx.currentTime);
+        envelope.gain.setTargetAtTime(0.0001, lift, 0.23);
+        gate.shorten?.(lift - when);
+      };
+    }
     voices.add(envelope);
-    if (part === 3) plucks.set(envelope, key);
+    if (part === 3) plucks.set(envelope, { key, gate, when });
     voice.onended = () => {
       voices.delete(envelope);
       holds.delete(envelope);
@@ -136,29 +157,34 @@ export function createPiano(
     voice.start(when);
     voice.stop(when + seconds + pedal + 1.35);
     if (part === 3 && when < boundary.time) releaseDissonances(boundary.after, boundary.time);
-    at(when, () => onNote(key, part, seconds, level, pedal));
+    at(when, () =>
+      onNote(key, part, gate?.up ? Math.min(0.55, seconds) : seconds, level, pedal, index, gate),
+    );
   }
 
   function releaseDissonances(index: number, when: number) {
     if (!plucks.size) return;
     const { pcs } = harmony(index);
-    plucks.forEach((key, gain) => {
+    plucks.forEach(({ key, gate, when: start }, gain) => {
       if (pcs.includes(key % 12)) return;
       gain.gain.cancelScheduledValues(when);
       gain.gain.setTargetAtTime(0, when, 0.028);
+      gate?.shorten?.(Math.max(0, when - start));
       plucks.delete(gain);
     });
   }
 
-  function pluck(slot: number) {
+  function pluck(slot: number, gate?: KeyGate) {
     if (!active) {
-      pendingSlot = slot;
+      waiting.set(gate, slot);
       return;
     }
     const now = ctx.currentTime;
     const index = now < boundary.time ? boundary.before : boundary.after;
     const pitch = harmony(index).notes[slot];
-    play(pitch, now, 0.49 - slot * 0.009, 1.18);
+    if (gate) {
+      play(pitch, now, 0.42 - slot * 0.008, gate.up ? 0.55 : 3.8, 3, undefined, 0, undefined, gate);
+    } else play(pitch, now, 0.49 - slot * 0.009, 1.18);
   }
 
   function jump(target: number) {
@@ -230,7 +256,16 @@ export function createPiano(
       at(next, () => onStep(current));
       for (const n of attacks[current]) {
         if (!expressive) {
-          play(n.pitch, next, n.level, n.duration * interval, n.part, n.step + n.duration);
+          play(
+            n.pitch,
+            next,
+            n.level,
+            n.duration * interval,
+            n.part,
+            n.step + n.duration,
+            0,
+            n.index,
+          );
           continue;
         }
         const take = performancePart[n.index];
@@ -239,7 +274,7 @@ export function createPiano(
           duration += (eighth * pulse[i]) / (1 + 0.06 * lift);
         }
         const held = Math.max(0.055, duration * take.gate - take.delay);
-        play(n.pitch, next + take.delay, take.level, held, n.part, undefined, take.pedal);
+        play(n.pitch, next + take.delay, take.level, held, n.part, undefined, take.pedal, n.index);
       }
       next += interval;
       if (++step === length) break;
@@ -253,15 +288,20 @@ export function createPiano(
     resume() {
       return ctx.resume();
     },
-    async start(index: number, volume: number, slot?: number) {
+    async start(index: number, volume: number, slot?: number, gate?: KeyGate) {
       main.gain.value = volume;
-      pendingSlot = slot;
+      if (slot != null) waiting.set(gate, slot);
       step = index;
       await Promise.all([ctx.resume(), ready]);
       if (disposed || active) return;
       active = true;
       jump(step);
-      if (pendingSlot != null) pluck(pendingSlot);
+      const queued = Array.from(waiting);
+      waiting.clear();
+      // During a cold start keep a live finger or the last completed tap.
+      queued.forEach(([key, n], i) => {
+        if (!key?.up || i === queued.length - 1) pluck(n, key);
+      });
       tick();
     },
     move(distance: number) {

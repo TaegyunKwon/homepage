@@ -77,7 +77,35 @@ export function createDust(ctx: CanvasRenderingContext2D) {
     }
     ctx.globalAlpha = 1;
   }
+  // A quiet bundle of grains clings to each finger. On release, a
+  // damped spring brings successive grains back to the sounding triad.
+  function silk(ax: number, ay: number, bx: number, by: number, mass: number, release: number) {
+    ctx.fillStyle = '#fff2ce';
+    const dx = bx - ax,
+      dy = by - ay;
+    const len = Math.hypot(dx, dy);
+    const width = Math.min(36, len * 0.18);
+    const n = 160 + Math.floor(200 * mass);
+    for (let i = 0; i < n; i++) {
+      const a = seed(i * 4),
+        b = seed(i * 4 + 1),
+        c = seed(i * 4 + 2);
+      const t = 1 - (1 - a) ** (1.5 + mass * 2.5);
+      const u = Math.max(0, release * 1.24 - b * 0.24);
+      const spring = Math.exp(-4 * u) * (Math.cos(5 * u) + 0.8 * Math.sin(5 * u));
+      const spread =
+        (1 - t) * t * width * (1.3 * Math.sin(t * 5 + Math.floor(4 * c)) + 0.55 * (b - 0.5));
+      const radius = (3 + 12 * b * b) * (1 - 0.47 * mass) * (1 - u);
+      const x = ax + spring * (dx * t - (dy * spread) / (1 + len)) + radius * Math.cos(c * 6.283);
+      const y = ay + spring * (dy * t + (dx * spread) / (1 + len)) + radius * Math.sin(c * 6.283);
+      ctx.globalAlpha = (0.16 + 0.6 * b) * (1 - release) ** 1.45;
+      const size = 0.66 + 1.3 * seed(i * 4 + 3) ** 3;
+      ctx.fillRect(x, y, size, size);
+    }
+    ctx.globalAlpha = 1;
+  }
   return {
+    silk,
     emit,
     draw,
     staff,
