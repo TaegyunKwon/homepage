@@ -19,8 +19,8 @@ const chapters = [
     label: '02 / Background',
     description: (
       <>
-        I’m drawn to the choices a score leaves open. I explore them at the piano and in my
-        research at <Link href="/projects#sori">SORI</Link>.
+        I’m drawn to the choices a score leaves open. At <Link href="/projects#sori">SORI</Link>,
+        I’m building musical intelligence.
       </>
     ),
     href: '/about',
